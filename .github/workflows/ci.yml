@@ -1,0 +1,62 @@
+# Octo CI — runs exactly the canonical local checks from inside the pinned Nix
+# environment (openspec change github-ci, design D3 canonical step list).
+# Hardening: design D4 (contents: read and nothing else; SHA-pinned actions)
+# and D5 (all PRs and all main pushes verified; only PR runs are ever
+# cancelled). Cache is advisory: see openspec change github-ci, R4.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: install nix
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+
+      - name: restore nix store cache
+        uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-store-${{ runner.os }}-${{ hashFiles('flake.lock') }}
+          restore-prefixes-first-match: nix-store-${{ runner.os }}-
+          gc-max-store-size: 7G
+          purge: false
+
+      - name: nix flake check
+        run: nix flake check
+
+      - name: build + oracle
+        run: |
+          nix build
+          actual="$(./result/bin/octo)"
+          expected="octo $(awk -F'"' '/^version = /{print $2; exit}' Cargo.toml)"
+          if [ "$actual" != "$expected" ]; then
+            echo "oracle mismatch: got '$actual', want '$expected'"
+            exit 1
+          fi
+          echo "oracle OK: $actual"
+          nix develop -c rustc --version
+          nix develop -c sh -c 'command -v rustc'
+
+      - name: fmt check
+        run: nix develop -c cargo fmt --check
+
+      - name: clippy
+        run: nix develop -c just clippy
+
+      - name: test
+        run: nix develop -c just test
