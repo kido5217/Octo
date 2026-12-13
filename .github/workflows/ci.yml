@@ -2,7 +2,7 @@
 # environment (openspec change github-ci, design D3 canonical step list).
 # Hardening: design D4 (contents: read and nothing else; SHA-pinned actions)
 # and D5 (docs-only PRs filtered; main pushes always verified; only PR runs
-# are ever cancelled).
+# are ever cancelled). Cache is advisory: see openspec change github-ci, R4.
 name: ci
 
 on:
