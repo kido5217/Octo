@@ -2,7 +2,7 @@
 
 ## 1. Scaffolding: flake, toolchain, crate
 
-- [x] 1.1 Add `flake.nix` (flake-parts; rust-overlay toolchain from `rust-toolchain.toml`; crane `packages.default` + `devShell` with `just`, `rust-analyzer`, `mold`, `cargo-watch`, `cargo-nextest`, `inputsFrom` the package), `rust-toolchain.toml` (stable; clippy, rustfmt, rust-src, rust-analyzer), the minimal crate (`Cargo.toml`, `src/main.rs` printing `octo <version>`), a committed `Cargo.lock` generated via ad-hoc `nix shell nixpkgs#cargo -c cargo generate-lockfile` (no flake dependency), and `.gitignore` (`/target`, `result*`); verify: `nix flake check` completes cleanly AND `nix build` then `./result/bin/octo` exits 0; ensure the generated `flake.lock` joins the commit (the pinned-toolchain scenario depends on it)
+- [x] 1.1 Add `flake.nix` (flake-parts; rust-overlay toolchain from `rust-toolchain.toml`; crane `packages.default` + `devShell` with `just`, `rust-analyzer`, `mold`, `cargo-watch`, `cargo-nextest`, `inputsFrom` the package), `rust-toolchain.toml` (stable; clippy, rustfmt, rust-src, rust-analyzer), the minimal crate (`Cargo.toml`, `src/main.rs` printing `octo <version>`), a committed `Cargo.lock` generated via ad-hoc `nix shell nixpkgs#cargo -c cargo generate-lockfile` (no flake dependency), and `.gitignore` (`/target`, `/.direnv`, `/result`, `/result-*` root-anchored); verify: `nix flake check` completes cleanly AND `nix build` then `./result/bin/octo` exits 0; ensure the generated `flake.lock` joins the commit (the pinned-toolchain scenario depends on it)
 
 ## 2. Task entrypoints
 
