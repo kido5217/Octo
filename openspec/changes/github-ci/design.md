@@ -35,7 +35,7 @@ Single `ci` job, `ubuntu-latest`. **This numbered list is the canonical step lis
 2. `install nix` — `cachix/install-nix-action` (SHA-pinned)
 3. `restore nix store cache` — `nix-community/cache-nix-action` (SHA-pinned), keys per D2
 4. `nix flake check`
-5. `build + oracle` — `nix build`, then `./result/bin/octo` compared against `octo <version>` composed from `Cargo.toml` (version never hardcoded); for the R2 evidence, `nix develop -c rustc --version` and `nix develop -c command -v rustc` printed — **Nix-shell-wrapped, never bare `rustc`**: runners preinstall Rust (ubuntu-24.04 ships 1.100.1), and an unwrapped call would print runner-toolchain evidence that silently falsifies R2
+5. `build + oracle` — `nix build`, then `./result/bin/octo` compared against `octo <version>` composed from `Cargo.toml` (version never hardcoded); for the R2 evidence, `nix develop -c rustc --version` and `nix develop -c sh -c 'command -v rustc'` printed (`command` is a shell builtin — `-c command` can't exec it; note the shell wrapper) — **Nix-shell-wrapped, never bare `rustc`**: runners preinstall Rust (ubuntu-24.04 ships 1.100.1), and an unwrapped call would print runner-toolchain evidence that silently falsifies R2
 6. `fmt check` — `nix develop -c cargo fmt --check` (`just fmt` is a mutator, not a check)
 7. `clippy` — `nix develop -c just clippy` (the recipe already carries `-- -D warnings`; the parameterless recipe takes no appended args — appending any is a hard error)
 8. `test` — `nix develop -c just test`
