@@ -45,8 +45,7 @@ Steps stay separate (not one script) so GitHub's per-step UI *is* the spec's per
 `permissions: contents: read` at workflow level, and **nothing else** (GitHub's own hardening guidance; nothing here pushes, comments, or touches the Actions API — cache purging was rejected in D2 precisely to keep this absolute). All third-party actions pinned to full 40-char commit SHAs — resolved at implementation time from the actions' repos via `gh api`, recorded in the workflow comment (`# vX.Y.Z`) so a re-resolution audit stays legible. No repository secrets are referenced anywhere in the workflow.
 
 ### D5 — Triggers, concurrency, path filter
-- Triggers: `on: pull_request` + `on: push: branches: [main]` — never push on PR branches too (doubles minutes per commit, zero new information).
-- `paths-ignore: ['**.md', 'LICENSE', 'docs/**']` applies **to the `pull_request` event only** (per-event `paths-ignore` is native workflow-syntax) — docs-only PRs are thereby the one class of change CI does not verify, and spec R1 is scoped to say exactly that. Pushes to `main` run unfiltered: the repo's established closeout pattern ships docs-only commits directly to `main` (`867e691`, `896573a`), and spec R1 promises every such push a run — the cheap minutes are the honest price.
+- Triggers: `on: pull_request` + `on: push: branches: [main]` — never push on PR branches too (doubles minutes per commit, zero new information). **No path filters**: every PR and every `main` push is verified, per spec R1 — decided after the first live runs, when the required-check decision below made the filter's cost/benefit clear (a docs-only run is ~40 s; a filtered PR under a required check is unmergeable).
 - Concurrency: group `ci-${{ github.ref }}`, `cancel-in-progress: ${{ github.event_name == 'pull_request' }}` — only PR runs are superseded-and-cancelled; a `main` run is never killed mid-flight (this repo pushes to `main` in bursts).
 
 ### D6 — Validation chain for the workflow itself
@@ -62,4 +61,4 @@ Steps stay separate (not one script) so GitHub's per-step UI *is* the spec's per
 
 ## Open Questions
 
-- Make `ci` a **required check** on `main` via branch protection (admin settings, outward-facing)? Recommended yes after the first green run; needs explicit go-ahead. Interaction to carry into that decision: a required status check + `paths-ignore` on `pull_request` leaves path-filtered PRs with no `ci` run and therefore **unmergeable** (documented GitHub trap, e.g. newsboat#3399). If the required check goes on, drop the PR `paths-ignore` — merge friction costs more than the minutes it saves.
+- ~~Make `ci` a **required check** on `main` via branch protection?~~ **DECIDED (user, 2026-12-13): yes** — `ci` becomes a required status check on `main`, and the PR `paths-ignore` is removed (the documented trap — required check + filtered PR = pending check = unmergeable PR — is defused by dropping the filter). Execution order is forced: amendment on `main` first (unfiltered), PR #2 merged second (its docs-only head would otherwise hang forever), protection flip last.

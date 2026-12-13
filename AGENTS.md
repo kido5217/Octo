@@ -21,6 +21,6 @@ Everything runs through Nix. The pinned toolchain (`rust-toolchain.toml` + `flak
 ## Workflow
 
 - Work is tracked as OpenSpec changes in `openspec/changes/<name>/` (proposal, specs, design, tasks). Validate with `openspec validate <name> --strict` before asking for review.
-- Every PR that changes non-documentation paths, and every push to `main`, runs the `ci` workflow: `nix flake check` → `build + oracle` → `fmt check` → `clippy` → `test`, all through the pinned Nix environment. A green `ci` run is gate evidence a reviewer can demand; it does not replace the review gate.
+- Every pull request and every push to `main` runs the `ci` workflow (a required status check on `main`): `nix flake check` → `build + oracle` → `fmt check` → `clippy` → `test`, all through the pinned Nix environment. A green `ci` run is gate evidence a reviewer can demand; it does not replace the review gate.
 - A unit lands on `main` only after an adversarial review pass over the exact final tree has cleared; archiving moves a merged change to `openspec/changes/archive/YYYY-MM-DD-<name>/` and syncs its delta into `openspec/specs/`.
 - The git repository must stay SHA-1: Nix flakes refuse SHA-256-object repos (NixOS/nix #11561) and conversion is impossible, only recreation.

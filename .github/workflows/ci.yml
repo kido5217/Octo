@@ -1,16 +1,12 @@
 # Octo CI — runs exactly the canonical local checks from inside the pinned Nix
 # environment (openspec change github-ci, design D3 canonical step list).
 # Hardening: design D4 (contents: read and nothing else; SHA-pinned actions)
-# and D5 (docs-only PRs filtered; main pushes always verified; only PR runs
-# are ever cancelled). Cache is advisory: see openspec change github-ci, R4.
+# and D5 (all PRs and all main pushes verified; only PR runs are ever
+# cancelled). Cache is advisory: see openspec change github-ci, R4.
 name: ci
 
 on:
   pull_request:
-    paths-ignore:
-      - '**.md'
-      - 'LICENSE'
-      - 'docs/**'
   push:
     branches: [main]
 
@@ -24,6 +20,7 @@ concurrency:
 jobs:
   ci:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

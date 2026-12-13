@@ -9,7 +9,7 @@ Everything the project guarantees — pinned toolchain, hermetic build, `octo <v
 - Add `.github/workflows/ci.yml`: a single workflow triggered on `pull_request` and `push` to `main`, running on `ubuntu-latest`.
 - The workflow installs upstream Nix via `cachix/install-nix-action` (all third-party actions pinned to full commit SHAs) and restores the Nix store from GitHub Actions cache via `nix-community/cache-nix-action`, keyed on `flake.lock`.
 - The job runs exactly the locally-canonical checks: `nix flake check`; `nix build` + binary oracle; `cargo fmt --check`; clippy (warnings-as-errors, already baked into the `clippy` recipe); the test suite — via `nix develop`.
-- Workflow hardening: the only permission granted is repository-contents read (cache purging deliberately rejected — it would need Actions-API write), PR-only concurrency cancellation, docs-only path filter on the PR event only — pushes to `main` are always verified, docs-only PRs are the sole unverified class.
+- Workflow hardening: the only permission granted is repository-contents read (cache purging deliberately rejected — it would need Actions-API write), PR-only concurrency cancellation, no path filters — every PR and every push to `main` is verified.
 - No application code changes; `flake.nix`/`justfile` unchanged — CI consumes them as-is.
 
 ## Capabilities

@@ -7,10 +7,10 @@ Defines the mechanical verification the project owes every change: what the CI p
 ## ADDED Requirements
 
 ### Requirement: Every change is mechanically verified
-The project SHALL run its verification pipeline on every pull request **that changes non-documentation paths** and on every push to `main`, and the run SHALL fail when any verification step fails.
+The project SHALL run its verification pipeline on every pull request and on every push to `main`, and the run SHALL fail when any verification step fails.
 
 #### Scenario: PR receives a verdict
-- WHEN a pull request touching non-documentation paths is opened or updated
+- WHEN a pull request is opened or updated
 - THEN a pipeline run executes against the pull request (merge ref by default) and reports success or failure per step
 
 #### Scenario: Push to main is verified
