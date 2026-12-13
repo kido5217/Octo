@@ -26,7 +26,7 @@ Determinate's installer **stopped installing upstream Nix on Jan 1 2026** (Graha
 A single community benchmark (zenn.dev, Nov 2025) ranked the three store-cache actions and put `cache-nix-action` first in both regimes it measured, cutting job time ~10% (official-cache-only workload) to ~50% (many off-`cache.nixos.org` paths); which regime Octo lands in — nixpkgs-cached closure, zero crate deps, small crane output, plus fixed-output toolchain downloads CI must produce itself — was not benchmarked, so treat the saving as *expected, unquantified*. It needs no external account (unlike Cachix) and doesn't presuppose the rejected installer (unlike magic-nix-cache). Vendor note: `cache-nix-action` is **community-owned (`nix-community`)**, vendor-neutral, and lists `cachix/install-nix-action` among compatible installers — recommending it while rejecting Determinate's installer is coherent; its former `DeterminateSystems` home 404s. Key design — the spec's save-bucket requirement lands here:
 - `primary-key: nix-store-{os}-{hashFiles('flake.lock')}` → any lockfile change forces a fresh save bucket (never saved stale).
 - `restore-prefixes-first-match: nix-store-{os}-` → a recent prior bucket *seeds* evaluation speed on a lockfile change; restored paths are pure speedup, never correctness (spec R4).
-- `gc-max-store-size` ≈ 7 GiB bounds **one saved cache** (the 10 GB allowance is cumulative per repository, with GitHub eviction above it); `purge` on. GC runs only in the post phase before saving — never mid-build.
+- `gc-max-store-size` ≈ 7 GiB bounds **one saved cache** (the 10 GB allowance is cumulative per repository, with GitHub LRU eviction above it). GC runs only in the post phase before saving — never mid-build. `purge: true` is kept, but two README facts bound what it buys: it requires the `actions: write` permission (granted at job level in D4 — cache-scope only, R5 unaffected) and it purges **only caches scoped to the current `GITHUB_REF`**, so merged-PR buckets age out via GitHub eviction, not purge.
 Correctness property (spec R4): deleting the entire cache must leave CI green — CI never *requires* anything the build doesn't re-derive.
 
 ### D3 — Job shape: the canonical step list
@@ -35,18 +35,18 @@ Single `ci` job, `ubuntu-latest`. **This numbered list is the canonical step lis
 2. `install nix` — `cachix/install-nix-action` (SHA-pinned)
 3. `restore nix store cache` — `nix-community/cache-nix-action` (SHA-pinned), keys per D2
 4. `nix flake check`
-5. `build + oracle` — `nix build`, then `./result/bin/octo` compared against `octo <version>` composed from `Cargo.toml` (version never hardcoded), and `rustc --version` + resolved store path printed for the R2 evidence
+5. `build + oracle` — `nix build`, then `./result/bin/octo` compared against `octo <version>` composed from `Cargo.toml` (version never hardcoded); for the R2 evidence, `nix develop -c rustc --version` and `nix develop -c command -v rustc` printed — **Nix-shell-wrapped, never bare `rustc`**: runners preinstall Rust (ubuntu-24.04 ships 1.100.1), and an unwrapped call would print runner-toolchain evidence that silently falsifies R2
 6. `fmt check` — `nix develop -c cargo fmt --check` (`just fmt` is a mutator, not a check)
 7. `clippy` — `nix develop -c just clippy` (the recipe already carries `-- -D warnings`; the parameterless recipe takes no appended args — appending any is a hard error)
 8. `test` — `nix develop -c just test`
 Steps stay separate (not one script) so GitHub's per-step UI *is* the spec's per-step verdict. `just build`/`run`/`clean` are not repeated — the Nix build + oracle already covers them.
 
 ### D4 — Least privilege and pinning
-`permissions: contents: read` at workflow level (GitHub's own hardening guidance; nothing here pushes or comments). All third-party actions pinned to full 40-char commit SHAs — resolved at implementation time from the actions' repos via `gh api`, recorded in the workflow comment (`# vX.Y.Z`) so a re-resolution audit stays legible. No repository secrets are referenced anywhere in the workflow.
+`permissions: contents: read` at workflow level (GitHub's own hardening guidance; nothing here pushes or comments), with **job-level `actions: write`** added — cache-nix-action's purge path calls the cache API and 403s without it (README note, verified). That permission governs the Actions cache surface only: no token step gains repository write scope, so spec R5 holds unchanged. All third-party actions pinned to full 40-char commit SHAs — resolved at implementation time from the actions' repos via `gh api`, recorded in the workflow comment (`# vX.Y.Z`) so a re-resolution audit stays legible. No repository secrets are referenced anywhere in the workflow.
 
 ### D5 — Triggers, concurrency, path filter
 - Triggers: `on: pull_request` + `on: push: branches: [main]` — never push on PR branches too (doubles minutes per commit, zero new information).
-- `paths-ignore: ['**.md', 'LICENSE', 'docs/**']` applies **to the `pull_request` event only** (per-event `paths-ignore` is native workflow-syntax). Pushes to `main` run unfiltered: the repo's established closeout pattern ships docs-only commits directly to `main` (`867e691`, `896573a`), and spec R1 promises every such push a run — the cheap minutes are the honest price.
+- `paths-ignore: ['**.md', 'LICENSE', 'docs/**']` applies **to the `pull_request` event only** (per-event `paths-ignore` is native workflow-syntax) — docs-only PRs are thereby the one class of change CI does not verify, and spec R1 is scoped to say exactly that. Pushes to `main` run unfiltered: the repo's established closeout pattern ships docs-only commits directly to `main` (`867e691`, `896573a`), and spec R1 promises every such push a run — the cheap minutes are the honest price.
 - Concurrency: group `ci-${{ github.ref }}`, `cancel-in-progress: ${{ github.event_name == 'pull_request' }}` — only PR runs are superseded-and-cancelled; a `main` run is never killed mid-flight (this repo pushes to `main` in bursts).
 
 ### D6 — Validation chain for the workflow itself
