@@ -2,7 +2,7 @@
 
 ## Context
 
-See proposal.md — Why. Current state: no `.github/` exists; all verification is manual on the author's NixOS host; the repo is public (free Linux runners); the dev environment (merged change `2026-12-13-nix-dev-env`) already exposes everything CI needs as `nix flake check` / `nix build` / `just` recipes. Constraints: upstream Nix only (the local host runs upstream 2.35.x); AGENTS.md pins toolchain discipline (deliberate per-input lockfile bumps); public repo must not hand write access to third-party code.
+See proposal.md — Why. Current state: no `.github/` exists; all verification is manual on the author's NixOS host; the repo is public (free Linux runners); the dev environment (merged change `2026-12-13-nix-dev-env`) already exposes everything CI needs as `nix flake check` / `nix build` / `just` recipes. Constraints: upstream Nix only (the local host runs upstream 2.35.6); AGENTS.md pins toolchain discipline (deliberate per-input lockfile bumps); the repo's real history includes docs-only **direct-to-main** closeout commits (`867e691`, `896573a`) — CI must verify those too; public repo must not hand write access to third-party code.
 
 ## Goals / Non-Goals
 
@@ -20,42 +20,46 @@ See proposal.md — Why. Current state: no `.github/` exists; all verification i
 ## Decisions
 
 ### D1 — Installer: `cachix/install-nix-action` (upstream Nix)
-Determinate's installer **stopped installing upstream Nix on Jan 1 2026** (Graham Christensen, 2025-09-10: "Determinate Nix Installer will only install Determinate Nix no sooner than January 1, 2026") — using it today silently swaps in the proprietary Determinate Nix fork, diverging from the host's upstream 2.35.6 and from every spec scenario verified against it. `install-nix-action` gives multi-user + sandboxed upstream installs in ~4 s on Linux and is the pairing the cache actions document. Runner-preinstalled Nix rejected (old, single-user, untrusted user → GitHub rate-limits on fetchers).
+Determinate's installer **stopped installing upstream Nix on Jan 1 2026** (Graham Christensen, 2025-09-10: "Determinate Nix Installer will only install Determinate Nix no sooner than January 1, 2026") — using it today silently swaps in their commercially distributed fork of Nix, diverging from the host's upstream 2.35.6 and from every spec scenario verified against it. `install-nix-action` gives multi-user + sandboxed upstream installs in ~4 s on Linux and is documented as compatible by the cache action we pair it with. Runner-preinstalled Nix rejected (old, single-user, untrusted user → GitHub rate-limits on fetchers).
 
-### D2 — Cache: `cache-nix-action` on GitHub Actions cache, keyed on the lockfile
-A Nov 2025 empirical comparison of the three cache actions (cachix-action / cache-nix-action / magic-nix-cache-action) put `cache-nix-action` first for off-`cache.nixos.org` store paths (~50% cut) — exactly our case (`rust-bin` toolchains aren't upstream-served). It needs no external account (unlike Cachix) and doesn't presuppose the rejected installer (unlike magic-nix-cache). Key design — the spec's invalidation requirement lands here:
-- `primary-key: nix-store-{os}-{hashFiles('flake.lock')}` → any lockfile change forces a fresh bucket (cold, never stale).
-- `restore-prefixes-first-match: nix-store-{os}-` → recent prior run seeds the bucket when the lockfile moved.
-- `gc-max-store-size` ≈ 7 GB to stay inside the 10 GB private/public budget; `purge` on.
-Cache correctness property (spec R4): deleting the entire cache must leave CI green — CI never *restores* anything the build doesn't re-derive.
+### D2 — Cache: `nix-community/cache-nix-action` on GitHub Actions cache, keyed on the lockfile
+A single community benchmark (zenn.dev, Nov 2025) ranked the three store-cache actions and put `cache-nix-action` first in both regimes it measured, cutting job time ~10% (official-cache-only workload) to ~50% (many off-`cache.nixos.org` paths); which regime Octo lands in — nixpkgs-cached closure, zero crate deps, small crane output, plus fixed-output toolchain downloads CI must produce itself — was not benchmarked, so treat the saving as *expected, unquantified*. It needs no external account (unlike Cachix) and doesn't presuppose the rejected installer (unlike magic-nix-cache). Vendor note: `cache-nix-action` is **community-owned (`nix-community`)**, vendor-neutral, and lists `cachix/install-nix-action` among compatible installers — recommending it while rejecting Determinate's installer is coherent; its former `DeterminateSystems` home 404s. Key design — the spec's save-bucket requirement lands here:
+- `primary-key: nix-store-{os}-{hashFiles('flake.lock')}` → any lockfile change forces a fresh save bucket (never saved stale).
+- `restore-prefixes-first-match: nix-store-{os}-` → a recent prior bucket *seeds* evaluation speed on a lockfile change; restored paths are pure speedup, never correctness (spec R4).
+- `gc-max-store-size` ≈ 7 GiB bounds **one saved cache** (the 10 GB allowance is cumulative per repository, with GitHub eviction above it); `purge` on. GC runs only in the post phase before saving — never mid-build.
+Correctness property (spec R4): deleting the entire cache must leave CI green — CI never *requires* anything the build doesn't re-derive.
 
-### D3 — Job shape: mirror the local contract, name the steps
-Single `ci` job, `ubuntu-latest`:
-1. `actions/checkout` (SHA-pinned)
-2. `install-nix-action` (SHA-pinned)
-3. `cache-nix-action` (SHA-pinned)
+### D3 — Job shape: the canonical step list
+Single `ci` job, `ubuntu-latest`. **This numbered list is the canonical step list** — tasks and the future AGENTS.md line reference these step names, nothing else:
+1. `checkout` — `actions/checkout` (SHA-pinned)
+2. `install nix` — `cachix/install-nix-action` (SHA-pinned)
+3. `restore nix store cache` — `nix-community/cache-nix-action` (SHA-pinned), keys per D2
 4. `nix flake check`
-5. `nix build` + `./result/bin/octo` oracle asserted against `octo <version>` (version read from `Cargo.toml`, not hardcoded, so a version bump can't silently age the oracle)
-6. `nix develop -c just clippy`
-7. `nix develop -c just test`
-Steps are separate (not one script) so GitHub's per-step UI *is* the spec's per-step verdict. `just build`/`run`/`clean` are not repeated — the Nix build + oracle already covers them; the formatting gate is `cargo fmt --check` as its own step (`just fmt` is a mutator, not a check), which catches what clippy misses.
+5. `build + oracle` — `nix build`, then `./result/bin/octo` compared against `octo <version>` composed from `Cargo.toml` (version never hardcoded), and `rustc --version` + resolved store path printed for the R2 evidence
+6. `fmt check` — `nix develop -c cargo fmt --check` (`just fmt` is a mutator, not a check)
+7. `clippy` — `nix develop -c just clippy` (the recipe already carries `-- -D warnings`; the parameterless recipe takes no appended args — appending any is a hard error)
+8. `test` — `nix develop -c just test`
+Steps stay separate (not one script) so GitHub's per-step UI *is* the spec's per-step verdict. `just build`/`run`/`clean` are not repeated — the Nix build + oracle already covers them.
 
 ### D4 — Least privilege and pinning
-`permissions: contents: read` at workflow level (GitHub's own hardening guidance; nothing here pushes or comments). All third-party actions pinned to full 40-char commit SHAs — resolved at implementation time from the actions' repos via `gh api`, recorded in the workflow comment (`# vX.Y.Z`) so `dependabot`/future bumps stay legible. No repository secrets are referenced anywhere in the workflow.
+`permissions: contents: read` at workflow level (GitHub's own hardening guidance; nothing here pushes or comments). All third-party actions pinned to full 40-char commit SHAs — resolved at implementation time from the actions' repos via `gh api`, recorded in the workflow comment (`# vX.Y.Z`) so a re-resolution audit stays legible. No repository secrets are referenced anywhere in the workflow.
 
 ### D5 — Triggers, concurrency, path filter
-`on: pull_request` + `on: push: branches: [main]` (never push-on-PR-branches too — doubles minutes per commit with zero new information). `concurrency: ci-${{ github.ref }}` + `cancel-in-progress: true` (PRs: only head matters; main runs never cancelled). `paths-ignore: ['**.md', 'LICENSE', 'docs/**']` — docs-only PRs skip Nix minutes; `main` pushes keep the filter off so history always proves the tree (branch-push symmetry is the cheaper guarantee, so the filter applies to PRs only via `if:` guard? Decision: keep it simple — `paths-ignore` on both events; a docs-only merge to main is proven by the PR run that preceded every merge in this repo's flow).
+- Triggers: `on: pull_request` + `on: push: branches: [main]` — never push on PR branches too (doubles minutes per commit, zero new information).
+- `paths-ignore: ['**.md', 'LICENSE', 'docs/**']` applies **to the `pull_request` event only** (per-event `paths-ignore` is native workflow-syntax). Pushes to `main` run unfiltered: the repo's established closeout pattern ships docs-only commits directly to `main` (`867e691`, `896573a`), and spec R1 promises every such push a run — the cheap minutes are the honest price.
+- Concurrency: group `ci-${{ github.ref }}`, `cancel-in-progress: ${{ github.event_name == 'pull_request' }}` — only PR runs are superseded-and-cancelled; a `main` run is never killed mid-flight (this repo pushes to `main` in bursts).
 
 ### D6 — Validation chain for the workflow itself
-`actionlint` run locally in the dev shell (add to the tool set? No — run ad-hoc `nix run github:rhysd/actionlint`, keeping the devShell promise untouched); `nix flake check` green locally first; then the live PR run *is* the acceptance test (first run necessarily exercises the cold-cache path — that's the spec R4 scenario for free).
+`actionlint` run ad-hoc via `nix run nixpkgs#actionlint` (present in nixpkgs; `rhysd/actionlint` ships **no flake**, so `github:` syntax cannot work) — ad-hoc keeps the devShell promise untouched; `nix flake check` green locally first; then the live PR run *is* the acceptance test (first run necessarily exercises the cold-cache path — that's the spec R4 scenario for free).
 
 ## Risks / Trade-offs
 
 - **SHA pinning goes stale silently** — no auto-bots by design; pin versions in comments make `gh api` re-resolution a one-line audit.
-- **Actions-cache 10 GB budget** shared with any future caching; `gc-max-store-size` + purge keep CI alone well under it.
-- **Runner Nix ≠ host Nix version**: the action installs current upstream stable, host is 2.35.6 — flakes/lockfile semantics are the contract, not the nix binary; flake.lock is version-agnostic within that range. Accepted; noted for the record.
-- **First-run fragility**: the workflow's own first execution is its test — mitigated by actionlint + the fact that every failure mode is "red CI", never corruption.
+- **Actions-cache budget** — the 10 GB allowance is cumulative per repository (GitHub evicts above it); `gc-max-store-size` bounds only a single saved cache, `purge: true` retires stale buckets. CI alone should sit well under budget; any future cache user shares it.
+- **Runner Nix ≠ host Nix version**: the action installs current upstream stable, host is 2.35.6 — flakes/lockfile semantics are the contract, not the nix binary; `flake.lock` is version-agnostic within that range. Accepted; noted for the record.
+- **First-run fragility**: the workflow's own first execution is its test — mitigated by actionlint and the fact that every failure mode is "red CI", never corruption.
+- **Cache saving is post-job best-effort** — a cancelled or failed run may save nothing; correctness never depends on it (R4), only on the next run paying cold price.
 
 ## Open Questions
 
-- Make `ci` a **required check** on `main` via branch protection (admin settings, outward-facing)? Recommended yes after the first green run; needs explicit go-ahead.
+- Make `ci` a **required check** on `main` via branch protection (admin settings, outward-facing)? Recommended yes after the first green run; needs explicit go-ahead. Interaction to carry into that decision: a required status check + `paths-ignore` on `pull_request` leaves path-filtered PRs with no `ci` run and therefore **unmergeable** (documented GitHub trap, e.g. newsboat#3399). If the required check goes on, drop the PR `paths-ignore` — merge friction costs more than the minutes it saves.
