@@ -3,7 +3,7 @@
 # Hardening: design D4 (contents: read and nothing else; SHA-pinned actions)
 # and D5 (all PRs and all main pushes verified; only PR runs are ever
 # cancelled). Cache is advisory: see openspec change github-ci, R4.
-name: ci
+name: CI
 
 on:
   pull_request:
