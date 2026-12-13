@@ -1,0 +1,6 @@
+[toolchain]
+channel = "stable"
+profile = "minimal"
+# rust-analyzer here is the dev-shell provider (review gate note): trimming
+# components must not drop it, or `nix develop` loses the LSP silently.
+components = ["clippy", "rustfmt", "rust-src", "rust-analyzer"]

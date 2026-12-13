@@ -22,7 +22,7 @@ Octo is a Rust project with no build or development tooling yet. On this NixOS h
 
 ## Impact
 
-- New root files created: `flake.nix` (+ `flake.lock` — generated on first nix invocation and **committed** alongside the rest; the pinned-toolchain scenario depends on it), `rust-toolchain.toml`, `justfile`, `.envrc`, `Cargo.toml`, `Cargo.lock` (committed), `src/main.rs` (prints `octo <version>`), and `.gitignore` (`/target`, `result*` — the file does not exist yet).
+- New root files created: `flake.nix` (+ `flake.lock` — generated on first nix invocation and **committed** alongside the rest; the pinned-toolchain scenario depends on it), `rust-toolchain.toml`, `justfile`, `.envrc`, `Cargo.toml`, `Cargo.lock` (committed), `src/main.rs` (prints `octo <version>`), and `.gitignore` (`/target`, `/.direnv`, `/result`, `/result-*` — the file does not exist yet).
 - `README.md` gains a quick-start note (dev-shell entry, direnv optional) in task 3.1.
 - No runtime code or data paths affected (engine not yet built).
 - Host requirement: Nix ≥ 2.31.2 with flakes (crane 0.22's floor; host runs 2.35.6 — satisfied).
