@@ -14,6 +14,6 @@
 
 ## 3. Closeout
 
-- [ ] 3.1 Add a CI line to `AGENTS.md` (Workflow section): every PR and every push to `main` runs the canonical checks; CI green is part of the gate evidence a reviewer can demand. Verify: the line's step names match the design D3 canonical list AND the live workflow's step names (all three agree).
+- [x] 3.1 Add a CI line to `AGENTS.md` (Workflow section): every PR and every push to `main` runs the canonical checks; CI green is part of the gate evidence a reviewer can demand. Verify: the line's step names match the design D3 canonical list AND the live workflow's step names (all three agree).
 - [ ] 3.2 Report the branch-protection open question (design.md Open Questions — required check, and its `paths-ignore` unmergeable-PR trap) to the user with the observed cold/warm durations; take no settings action without explicit approval. Verify: durations reported from the two real runs.
 - [ ] 3.3 After the PR merges (the squash-merge IS a push to `main`), watch the resulting push-triggered run — spec R1 scenario 2's live proof. Verify: `gh run list --workflow ci.yml --event push -L1` shows a run on the merge commit and it ends green.
