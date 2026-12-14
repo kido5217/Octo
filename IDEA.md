@@ -1,7 +1,8 @@
 # Octo — IDEA
 
 > Project idea, decision log, and open-question map. Status: **building** — the v1 contract
-> is specified and mechanically enforced; the runner is the next slice.
+> is specified and mechanically enforced; the project-graph checks (D26) and the runner
+> slice follow.
 > Last updated: 2026-12-14.
 
 ## The idea in one line
@@ -19,16 +20,17 @@ As of 2026-12-14, after the third archived OpenSpec change.
 - **Built:** `octo validate` — two-phase contract checking (strict typed parse, then domain
   checks): schema strictness (unknown fields rejected at every level), identifier grammar,
   in-pipeline wiring and cycles, edge-name uniqueness, trigger syntax and self-trigger
-  rejection, secret/param env-name safety, node-folder existence, project-wide node-name
-  uniqueness (D19). Read-only, one sorted teaching report, exit 0/1. 90 tests.
+  rejection, secret/param env-name safety, node-folder existence, node-name distinctness
+  per file under project-unique node identity (D19). Read-only, one sorted teaching report,
+  exit 0/1 (exit 2 for CLI misuse or an unreadable project root). 90 tests.
 - **The binding contract** lives in `openspec/specs/pipeline-contract/` and
   `openspec/specs/project-validation/`; infra capabilities (`continuous-integration`,
   `dev-environment`) are specified alongside them. `octo validate` failing is the contract's
   mechanical verdict.
 - **Not yet built:** `octo run` / `runs` / `logs` / `retry`, the blob store, SQLite state,
   `$IN`/`$OUT` execution, and the cross-pipeline checks D26 names (`from:` existence,
-  publish-trigger cycles, latest-version resolution) — change 2 adds those checks, then the
-  runner slice builds the execution loop.
+  publish-trigger cycles, latest-version resolution) — the project-graph change adds those
+  checks, then the runner slice builds the execution loop.
 - **Toolchain:** all Nix — pinned flake + `rust-toolchain.toml`, `just` recipes; the `ci`
   workflow (`flake check → build+oracle → fmt → clippy → test`) gates every PR and every
   push to `main`.
@@ -214,8 +216,9 @@ octo logs <run> [node] [--attempt n]
 octo retry <run>
 ```
 
-`validate` carries the single-pipeline and project-wide checks; the cross-pipeline parts of
-its comment (trigger-cycle detection, `from:` existence — D26) arrive with change 2.
+`validate` carries the single-pipeline and project-wide checks; the cross-pipeline parts —
+publish-trigger-cycle detection, `from:` existence (D26) — arrive with the project-graph
+change.
 
 No scaffolder (`octo new`): hand-writing one YAML + folders is the whole onboarding.
 
