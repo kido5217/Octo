@@ -80,7 +80,7 @@ Node names are unique **per project**; a node folder can be wired into several p
 
 ```
 project/
-  openstack-usage.yaml             # pipeline files sit at project root
+  openstack_usage.yaml             # pipeline files sit at project root
   inventory.yaml                   # reuses some of the same nodes
   vms/  ports/  fips/  billing/    # one dir per node; any code inside; git submodules ok
   .octo/                           # SQLite state + artifact store
@@ -92,13 +92,13 @@ Inside a pipeline YAML a node is addressed `node.output`; from outside the pipel
 ### Pipeline file (illustrative v1 shape)
 
 ```yaml
-# openstack-usage.yaml
+# openstack_usage.yaml
 params: [month]
 
 trigger:
   publish: [inventory/ports.port_list]   # artifact-arrival; cron lives in real crontab,
                                          # calling
-                                         # `octo run openstack-usage --param month=2026-11`
+                                         # `octo run openstack_usage --param month=2026-11`
 
 nodes:
   - name: vms
