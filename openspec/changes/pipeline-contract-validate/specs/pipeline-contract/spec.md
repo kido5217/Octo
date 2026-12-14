@@ -80,15 +80,20 @@ Node names within one pipeline file SHALL be pairwise distinct. Node names are u
 - THEN both accept it as the same project node
 
 ### Requirement: In-pipeline input resolution
-An input written as `node.output` SHALL resolve to an output declared by a node of the same pipeline; an unqualified reference matching none is a validation error. A mapping form's `from:` value SHALL be fully qualified as `pipeline/node.output`. Cross-pipeline references are checked for syntax only in this release; their target's existence is a later change's rule.
+The scalar form `node.output` and an unqualified mapping `from: node.output` SHALL resolve to an output declared by a node of the same pipeline; a reference matching none is a validation error. A mapping `from:` naming a pipeline SHALL be fully qualified as `pipeline/node.output`, and naming the pipeline's own file is rejected teaching the unqualified form. Cross-pipeline references are checked for syntax only in this release; their target's existence is a later change's rule.
 
 #### Scenario: Dangling in-pipeline reference rejected
 - WHEN node `ports` declares input `vms.vm_list` but node `vms` declares no `vm_list` output
 - THEN validation reports the unresolved reference, naming the consumer and the missing producer output
 
-#### Scenario: Unqualified from rejected
-- WHEN a node input mapping declares `from: fips.fip_list` with no pipeline segment
-- THEN validation rejects it and states that `from:` must name a pipeline
+#### Scenario: In-pipeline mapping rename accepted
+- GIVEN `as:` renames any input, in- or cross-pipeline (IDEA.md node contract)
+- WHEN node `billing` declares input `from: ports.port_list` with `as: legacy_port_list`
+- THEN the reference resolves against `ports`' declared outputs and the edge name is `legacy_port_list`
+
+#### Scenario: Self-qualified from rejected
+- WHEN a node in `openstack_usage.yaml` declares `from: openstack_usage/ports.port_list`
+- THEN validation rejects it, stating that in-pipeline inputs carry no pipeline prefix
 
 #### Scenario: Cross-pipeline input accepted on syntax
 - WHEN a node declares `from: inventory/fips.fip_list` with `as: fip_list`
@@ -103,6 +108,10 @@ Each input has an `edge_name` — the referenced output's name, replaced by `as:
 
 #### Scenario: Rename resolves the collision
 - WHEN the second input carries `as: inv_port_list`
+- THEN the node's edge names are distinct and validation passes
+
+#### Scenario: In-pipeline collision fixed by mapping rename
+- WHEN node `billing` consumes `a.port_list` and rewrites `b.port_list` as `from: b.port_list` with `as: b_port_list`
 - THEN the node's edge names are distinct and validation passes
 
 ### Requirement: Wiring cycles rejected
@@ -124,7 +133,11 @@ Every declared node name SHALL have a directory of the same name directly under 
 - THEN validation reports the missing folder, naming the expected path
 
 ### Requirement: Trigger entries are qualified and non-self
-A `trigger.publish` entry SHALL be a fully qualified `pipeline/node.output` reference. An unqualified entry is an error teaching the required form. A reference resolving to the pipeline's own name is rejected as a self-trigger cycle (D26). Entries referencing other pipelines are checked for syntax only in this release; cross-pipeline cycle detection is a later change.
+The value of `trigger.publish` SHALL be a sequence of fully qualified `pipeline/node.output` entries; an unqualified entry is an error teaching the required form. A reference resolving to the pipeline's own name is rejected as a self-trigger cycle (D26). Entries referencing other pipelines are checked for syntax only in this release; cross-pipeline cycle detection is a later change.
+
+#### Scenario: Scalar publish rejected
+- WHEN a trigger declares `publish: inventory/ports.port_list` as a bare string
+- THEN validation rejects it, stating that `publish` is a list of entries
 
 #### Scenario: Unqualified publish entry rejected
 - WHEN a pipeline's trigger lists `ports.port_list`

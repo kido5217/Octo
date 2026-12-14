@@ -13,7 +13,7 @@
 
 **Non-Goals:**
 - No execution, no SQLite, no `.octo/` writes (run-state and archive writes belong to runs, which arrive with a later change).
-- No cross-pipeline resolution or cross-pipeline publish-trigger cycle detection (D26's project-graph half is the next change; this change ships only the single-file shares: entry syntax and self-trigger rejection).
+- No cross-pipeline resolution or cross-pipeline publish-trigger cycle detection (D26's project-graph half belongs to the change that builds the project graph; this change ships only the single-file shares: entry syntax and self-trigger rejection).
 - No `run.sh` presence/executability checks, no `retry` value semantics beyond schema shape, no `backoff` parsing.
 
 ## Decisions
@@ -24,7 +24,7 @@ Checked against crates.io on 2026-12-14: `serde_yaml` 0.9.34+deprecated is offic
 
 | crate | state (2026-12) | cost/benefit |
 |---|---|---|
-| `serde_norway` 0.9.42 | drop-in fork of the serde_yaml API; errors carry a `Location` (line/column) | **chosen**: standard serde derive ergonomics, `deny_unknown_fields` works, error locations feed the teaching format; modest update cadence — acceptable for a frozen-format parser, pinned by `Cargo.lock` |
+| `serde_norway` 0.9.42 | drop-in fork of the serde_yaml API; errors carry a `Location` (line/column); last release 2024-12 (dormant) | **chosen**: standard serde derive ergonomics, `deny_unknown_fields` works, error locations feed the teaching format; dormancy is acceptable precisely because the format is frozen, and `Cargo.lock` pins it — revisit only if it goes security-stale |
 | `serde_yml` 0.0.13 | carries the `deprecated` keyword on crates.io despite a 2026-05 release; 0.0.x API surface | deprecated and churn risk on every bump; non-standard extensions; rejected |
 | `yaml-rust2` 0.13.2 | newest release (2026-11), fully YAML 1.2; README declares "basic maintenance", features routed to its successor `saphyr` | parser-level API; we'd hand-roll the serde layer serde_norway already gives; kept as the escape hatch — closest swap for a frozen format |
 | `yaml_serde` 0.10.7 | YAML Organization's official serde_yaml fork (`yaml/yaml-serde`), created 2026-01, releases through 2026-08 | the live org-blessed successor, but its 0.10.x line is young and moving; for a format we intend to freeze, serde_norway's settled 0.9 API + `Cargo.lock` pin wins — revisit if serde_norway ever goes security-stale |
@@ -75,7 +75,7 @@ Add deps → update `Cargo.lock` → set crane `cargoHash` in `flake.nix` (first
 
 ## Risks / Trade-offs
 
-- **serde_norway update cadence is slow** → pinned by `Cargo.lock`; parse/format concerns are confined to phase 1, so the yaml-rust2 escape hatch is a localized swap.
+- **serde_norway is dormant (last release 2024-12)** → pinned by `Cargo.lock`; parse/format concerns are confined to phase 1, so the yaml-rust2 escape hatch is a localized swap; a security-stale fork triggers that swap, not a format change.
 - **Error quality depends on a hand-written union deserializer** (the fiddly part) → the union has exactly two shapes; its unit tests enumerate all rejection inputs (sequence, number, map-without-from, unknown map key).
 - **Depth-1-only glob ignores `*.yml`** → matches the spec and keeps the empty-project error teachful ("pipeline files are `*.yaml` at the project root"); supporting `.yml` later is additive.
 - **Folder existence as the only node check** makes `validate` green for a folder with no runnable entrypoint → accepted: entrypoint semantics belong to the executor's change (spec: existence only).

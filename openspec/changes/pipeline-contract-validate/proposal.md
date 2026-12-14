@@ -9,7 +9,7 @@ The engine is a hello-world binary, yet every planned slice (runner, artifact st
 - `octo validate` joins the CLI: scans the project (depth-1 `*.yaml` in the current directory), parses every pipeline file strictly, and reports all contract violations with teaching messages. Read-only; works before any `.octo/` state exists.
 - New in-tree contract model: pipeline files, params, nodes, inputs/outputs, triggers, and the derived edge graph become typed Rust structures that later changes (run, retry, triggers) import instead of re-deriving.
 - Validation checks: strict schema (unknown fields rejected), identifier grammar, `in:`/`out:` wiring resolution and `edge_name` uniqueness, within-pipeline cycle rejection, project-wide node-name uniqueness (D19), trigger-entry syntax and self-trigger rejection (D26's single-file share), declared-secrets/params name-collision rules, and node-folder existence.
-- Cross-pipeline *semantics* (whether `from:`/`publish:` references resolve, cross-pipeline publish-trigger cycles) are explicitly **out** — next change.
+- Cross-pipeline *semantics* (whether `from:`/`publish:` references resolve, cross-pipeline publish-trigger cycles) are explicitly **out** — the change that builds the project graph owns them.
 - New dependencies: `serde` plus a YAML parser and a CLI argument parser (exact crates pinned in design.md). No state, no SQLite, no execution.
 
 ## Capabilities
