@@ -25,7 +25,7 @@ Checked against crates.io on 2026-12-14: `serde_yaml` 0.9.34+deprecated is offic
 | crate | state (2026-12) | cost/benefit |
 |---|---|---|
 | `serde_norway` 0.9.42 | drop-in fork of the serde_yaml API; errors carry a `Location` (line/column) | **chosen**: standard serde derive ergonomics, `deny_unknown_fields` works, error locations feed the teaching format; modest update cadence — acceptable for a frozen-format parser, pinned by `Cargo.lock` |
-| `serde_yml` 0.0.13 | active-ish (2026-05) but 0.0.x API surface | churn risk on every bump; non-standard extensions; rejected |
+| `serde_yml` 0.0.13 | carries the `deprecated` keyword on crates.io despite a 2026-05 release; 0.0.x API surface | deprecated and churn risk on every bump; non-standard extensions; rejected |
 | `yaml-rust2` 0.13.2 | newest release (2026-11), fully YAML 1.2; README declares "basic maintenance", features routed to its successor `saphyr` | parser-level API; we'd hand-roll the serde layer serde_norway already gives; kept as the escape hatch — closest swap for a frozen format |
 
 serde_norway inherits the serde_yaml codebase's scalar resolution — close to the YAML 1.2 Core schema (`yes`/`no`/`on`/`off` stay strings), verified 2026-12-14 against the oneyaml migration guide's differential tests run against serde_yaml_ng 0.10.0. That keeps the identifier grammar honest: no identifier is silently typed out of its string form by 1.1 boolean rules.
@@ -56,7 +56,7 @@ src/report.rs      Violation, deterministic rendering, teaching format
 
 ### D-6 Node identity is the folder
 
-Node name → `project_root/<name>/` directory (D4). "Names unique per project" (D19) is then structural: one name can only ever mean one folder, and two pipelines declaring `vms` share it; only within-file duplicates are a violation. Per-pipeline `out:` declarations are views onto that shared folder; whether one folder's code can satisfy different declarations is an execution-time question for change 3+.
+Node name → `project_root/<name>/` directory (D4). "Names unique per project" (D19) is then structural: one name can only ever mean one folder, and two pipelines declaring `vms` share it; only within-file duplicates are a violation. Per-pipeline `out:` declarations are views onto that shared folder; whether one folder's code can satisfy different declarations is an execution-time question owned by the executor's change.
 
 ### D-7 Cycle detection is per-pipeline DFS
 
@@ -80,7 +80,7 @@ Add deps → update `Cargo.lock` → set crane `cargoHash` in `flake.nix` (first
 
 ## Migration Plan
 
-Purely additive — one subcommand, new modules, two dependencies. Rollback = revert the commit; nothing persists.
+Purely additive — one subcommand, new modules, three dependencies. Rollback = revert the commit; nothing persists.
 
 ## Open Questions
 

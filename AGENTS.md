@@ -1,6 +1,6 @@
 # Octo
 
-Personal data-pipelines orchestrator. Architecture and settled decisions: `IDEA.md` — read it before designing or naming anything; it is the single source of truth for domain vocabulary and the D1–D26 decision log.
+Personal data-pipelines orchestrator. Architecture and settled decisions: `IDEA.md` — read it before designing or naming anything; it is the single source of truth for domain vocabulary and the D1–D27 decision log.
 
 ## Dev environment
 

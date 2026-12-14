@@ -26,6 +26,25 @@ A pipeline file is a YAML mapping whose only top-level keys are `params`, `trigg
 - WHEN an `out:` entry is a mapping rather than a bare output name (e.g. `- name: usage_report`)
 - THEN validation rejects it, stating that output entries are plain names in v1
 
+### Requirement: Field presence and retry shape
+The top-level `nodes` key SHALL be present and list at least one node, and every node SHALL declare a `name`; `params` and `trigger` at top level and `in`, `out`, `retry`, `secrets`, `runtime` at node level SHALL be optional. A `retry` value SHALL be a mapping whose keys are exactly `count` and `backoff`; v1 checks this shape and never interprets the values.
+
+#### Scenario: Minimal node accepted
+- WHEN a node declares only `name`
+- THEN the node passes schema validation
+
+#### Scenario: Nameless node rejected
+- WHEN a node mapping declares `out:` but no `name`
+- THEN validation reports the missing `name` for that node in that file
+
+#### Scenario: Empty pipeline rejected
+- WHEN a pipeline file's `nodes` list is empty
+- THEN validation reports that a pipeline must declare at least one node
+
+#### Scenario: Retry with unknown key rejected
+- WHEN a node declares `retry: {times: 2}`
+- THEN validation rejects `times` as an unknown `retry` key
+
 ### Requirement: Identifier grammar
 Node names, output names, param names, secret names, and pipeline names (the `.yaml` file stem) SHALL each match `[A-Za-z_][A-Za-z0-9_]*`. This keeps every identifier safe as a path component, an environment variable name, and a segment of a `node.output` reference.
 
