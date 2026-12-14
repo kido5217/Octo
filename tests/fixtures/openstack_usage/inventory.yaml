@@ -1,0 +1,8 @@
+nodes:
+  - name: vms
+    out: [vm_list]
+  - name: ports
+    in: [vms.vm_list]
+    out: [port_list]
+  - name: fips
+    out: [fip_list]

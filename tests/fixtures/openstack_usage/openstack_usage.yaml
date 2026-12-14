@@ -1,0 +1,19 @@
+params: [month]
+
+trigger:
+  publish: [inventory/ports.port_list]
+
+nodes:
+  - name: vms
+    out: [vm_list]
+  - name: ports
+    in: [vms.vm_list]
+    out: [port_list]
+    retry: {count: 3, backoff: 5m}
+    secrets: [OS_TOKEN]
+  - name: billing
+    in:
+      - from: inventory/fips.fip_list
+        as: fip_list
+      - ports.port_list
+    out: [usage_report]

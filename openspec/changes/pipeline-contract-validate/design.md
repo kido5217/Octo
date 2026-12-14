@@ -71,7 +71,9 @@ The identifier grammar `[A-Za-z_][A-Za-z0-9_]*` (node/output/param/secret/pipeli
 
 ### D-9 Nix integration for new dependencies
 
-Add deps → update `Cargo.lock` → set crane `cargoHash` in `flake.nix` (first build with `lib.fakeHash`, take the real hash from the mismatch) → `nix flake check`. New files get `git add -N` immediately (Nix only sees tracked paths). `flake.lock` unchanged.
+Add deps → update `Cargo.lock` → `nix flake check`. New files get `git add -N` immediately (Nix only sees tracked paths). `flake.lock` unchanged.
+
+Correction found during implementation (2026-12-14): the pinned crane (rev `5b11710`, 2026-12-01) **has no `cargoHash` argument** on `buildPackage` — it vendors from `Cargo.lock` directly, fetching each registry crate with `fetchurl { sha256 = <lock checksum>; }` (`lib/downloadCargoPackage.nix`) and building with `cargo build --locked`. Dependency integrity is pinned by the `Cargo.lock` checksums (which is why `Cargo.lock` stays committed); a `cargoHash` passed in is silently dropped into the derivation env. The "build once with `lib.fakeHash`" procedure in the original task text is obsolete for this crane revision.
 
 ## Risks / Trade-offs
 
