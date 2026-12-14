@@ -10,7 +10,7 @@ Defines the `octo validate` command: how it discovers the project it checks, its
 `octo validate` SHALL take no positional arguments, treat the current working directory as the project root, and validate every pipeline file matching `*.yaml` directly in it. Files elsewhere — subdirectories, other extensions — are not pipeline files and SHALL NOT be scanned.
 
 #### Scenario: All root pipelines validated
-- WHEN `octo validate` runs in a directory containing `inventory.yaml` and `openstack-usage.yaml` plus node directories
+- WHEN `octo validate` runs in a directory containing `inventory.yaml` and `openstack_usage.yaml` plus node directories
 - THEN both files are validated, including checks that span the pair
 
 #### Scenario: Nested YAML ignored

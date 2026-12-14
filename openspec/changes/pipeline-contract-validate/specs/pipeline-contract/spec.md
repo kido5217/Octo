@@ -104,7 +104,7 @@ A `trigger.publish` entry SHALL be a fully qualified `pipeline/node.output` refe
 - THEN validation rejects the entry as a self-trigger cycle
 
 #### Scenario: External trigger accepted on syntax
-- WHEN pipeline `openstack-usage` lists trigger entry `inventory/ports.port_list`
+- WHEN pipeline `openstack_usage` lists trigger entry `inventory/ports.port_list`
 - THEN the entry passes this release's checks
 
 ### Requirement: Runtime key reserved with process-only value

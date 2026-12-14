@@ -8,7 +8,7 @@
 
 ## 2. Contract model — strict parsing (phase 1)
 
-- [ ] 2.1 Define serde types in `model.rs` (`PipelineFile`, `Node`, `Retry`, `Trigger`) with `deny_unknown_fields` at every level, `params` as a list, `trigger` with only a `publish` key, `out:` entries as bare names, `runtime` accepting `process` or omission; verify unit tests accept the IDEA.md anchor-workload file shape and reject `deps:`, a misspelled `retre:`, a `cron:` trigger key, an `out:` entry written as a mapping, and `runtime: container` — each asserting the offending key is named
+- [ ] 2.1 Define serde types in `model.rs` (`PipelineFile`, `Node`, `Retry`, `Trigger`) with `deny_unknown_fields` at every level, `params` as a list, `trigger` with only a `publish` key, `out:` entries as bare names, `runtime` accepting `process` or omission; verify unit tests accept the IDEA.md anchor-workload file shape (pipeline stem `openstack_usage.yaml`, grammar-valid) and reject `deps:`, a misspelled `retre:`, a `cron:` trigger key, an `out:` entry written as a mapping, and `runtime: container` — each asserting the offending key is named
 - [ ] 2.2 Hand-write `Deserialize` for `in:` entries (scalar `node.output` string or `from:`/`as:` mapping) in `model.rs`; verify unit tests accept both forms and reject sequence values, scalars with `as:`, mappings lacking `from:`, and unknown mapping keys — each message naming what was expected; verify a rejection carries the file line/column from serde_norway's `Location`
 - [ ] 2.3 Implement `refs.rs`: identifier grammar `[A-Za-z_][A-Za-z0-9_]*`, `node.output` and `pipeline/node.output` reference parsing, edge-name derivation (referenced output name, `as:` override — an `as:` value must itself match the identifier grammar); verify unit tests cover the accept/reject table — `fetch-vms` rejected, `openstack.usage` stem rejected, dotted reference split correctly, `as: fetch-me` rejected, `OCTO_`-prefixed name flagged, `IN`/`OUT` flagged
 - [ ] 2.4 Parse errors from phase 1 are collected into the `Violation` stream (`report.rs`) with file, line/column, rule, and hint, keeping all files' errors (no first-fail abort); verify a unit test parses one valid and one invalid file and receives the invalid file's violations with location intact
@@ -30,7 +30,7 @@
 
 ## 5. Fixture suite and integration gate
 
-- [ ] 5.1 Build the fixture tree under `tests/fixtures/` — a valid two-pipeline project (anchor-workload shape from IDEA.md with node folders) and one fixture per violation scenario in both spec deltas — and confirm every fixture is referenced by at least one test; verify `cargo test` is green and `git add -N` covered all fixture files (nix sees them)
+- [ ] 5.1 Build the fixture tree under `tests/fixtures/` — a valid two-pipeline project (anchor-workload shape from IDEA.md with node folders: pipeline files `openstack_usage.yaml` and `inventory.yaml`, both grammar-valid stems) and one fixture per violation scenario in both spec deltas — and confirm every fixture is referenced by at least one test; verify `cargo test` is green and `git add -N` covered all fixture files (nix sees them)
 - [ ] 5.2 Run the repo gate in the Nix dev shell exactly as `ci` does: `nix flake check`; `nix build` with the oracle plus `./result/bin/octo validate` behavior against a fixture copied outside the tree; `nix develop -c cargo fmt --check` (the CI fmt step — bare `just fmt` rewrites in place and cannot fail); `nix develop -c just clippy`; `nix develop -c just test`; verify all pass
 
 ## Workflow follow-up
