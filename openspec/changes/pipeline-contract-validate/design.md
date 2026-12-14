@@ -1,0 +1,86 @@
+# Design
+
+## Context
+
+`src/main.rs` is a version print; `Cargo.toml` has zero dependencies. The build oracle is Nix (`nix build && ./result/bin/octo`), the toolchain is pinned via `rust-toolchain.toml` + `flake.lock`, and the flake builds through crane with `cleanCargoSource` — which means every new Rust dependency also requires a crane `cargoHash` in `flake.nix`, and Nix only sees git-tracked files (`git add -N` for new ones). Motivation and scope: see proposal.md; the normative behavior lives in the two spec deltas.
+
+## Goals / Non-Goals
+
+**Goals:**
+- A contract model in code that changes 2+ (runner, triggers, retry) import rather than re-derive.
+- Teaching-first validation (D22): every rejection names file, location, rule, and the shape of a correct declaration.
+- Deterministic, complete reports: one run surfaces all violations.
+
+**Non-Goals:**
+- No execution, no `.octo/`, no SQLite, no archive writes (D-A applies to runs, not here; `octo validate` is pure-read).
+- No cross-pipeline resolution or cross-pipeline publish-trigger cycle detection (D26's project-graph half is the next change; this change ships only the single-file shares: entry syntax and self-trigger rejection).
+- No `run.sh` presence/executability checks, no `retry` value semantics beyond schema shape, no `backoff` parsing.
+
+## Decisions
+
+### D-1 YAML crate: `serde_norway` 0.9.42
+
+Checked against crates.io on 2026-12-14: `serde_yaml` 0.9.34+deprecated is officially deprecated (dtolnay's notice, last release 2024-03). Options:
+
+| crate | state (2026-12) | cost/benefit |
+|---|---|---|
+| `serde_norway` 0.9.42 | drop-in fork of the serde_yaml API; errors carry a `Location` (line/column) | **chosen**: standard serde derive ergonomics, `deny_unknown_fields` works, error locations feed the teaching format; modest update cadence — acceptable for a frozen-format parser, pinned by `Cargo.lock` |
+| `serde_yml` 0.0.13 | active-ish (2026-05) but 0.0.x API surface | churn risk on every bump; non-standard extensions; rejected |
+| `yaml-rust2` 0.13.2 | most actively maintained (2026-11), fully YAML 1.2 | parser-level API; we'd hand-roll the serde layer serde_norway already gives; kept as the escape hatch if serde_norway stalls (it shares the same maintainer family) |
+
+### D-2 CLI: `clap` 4.6.x with derive
+
+`clap` 4.6.10 (crates.io, 2026-11). One `validate` subcommand now; the remaining v1 surface (`run`, `runs`, `logs`, `retry`, D22's five commands) lands as added subcommands without structural change. Alternative (hand-rolled `std::env::args`): rejected — the surface grows immediately, and help text is part of teaching.
+
+### D-3 Two-phase validation: strict typed parse → domain checks
+
+Phase 1 (per file): YAML text → typed `PipelineFile` via serde with `deny_unknown_fields` at every level; `in:` entries are the one hand-written `Deserialize` because they are scalar-or-mapping (`ports.port_list` | `from:`/`as:`). An `#[serde(untagged)]` enum was rejected for that union: its failure message is the contentless "data did not match any variant" (serde-rs/serde#2157, still-open #3083) — exactly the anti-teaching a manual impl replaces with "expected a node.output string or a mapping with from/as".
+Phase 2 (typed model): reference resolution, edge-name uniqueness, cycle detection, folder existence, trigger rules, name-safety rules. Each check is a free function `&Project -> Vec<Violation>` — independently unit-testable.
+
+### D-4 One error model, sorted and complete
+
+`Violation { file, location: Option<(line, col)>, context (node/entry path), rule, message, hint }`. Phase-1 parse errors enter the same stream with serde_norway's line/column. The reporter prints all violations sorted by file, then location, then rule, and `main` exits 1 if nonempty, 0 otherwise (spec: complete reporting, exit contract). No fail-fast, no severity tiers in v1.
+
+### D-5 Module layout
+
+```
+src/main.rs        clap wiring, exit codes
+src/model.rs       PipelineFile / Node / InputEntry / Trigger serde types
+src/refs.rs        reference grammar: node.output, pipeline/node.output, edge names
+src/scan.rs        depth-1 *.yaml discovery, node-folder existence
+src/checks.rs      phase-2 domain checks (pure, collected)
+src/report.rs      Violation, deterministic rendering, teaching format
+```
+
+### D-6 Node identity is the folder
+
+Node name → `project_root/<name>/` directory (D4). "Names unique per project" (D19) is then structural: one name can only ever mean one folder, and two pipelines declaring `vms` share it; only within-file duplicates are a violation. Per-pipeline `out:` declarations are views onto that shared folder; whether one folder's code can satisfy different declarations is an execution-time question for change 3+.
+
+### D-7 Cycle detection is per-pipeline DFS
+
+Producer→consumer edges from wiring; DFS reporting the node path of the first cycle per component. Cross-pipeline publish-trigger cycles need the project graph — deliberately not built here (change 2 owns it); the only cross-structure rule this change enforces is self-trigger rejection, which needs nothing beyond the file's own name.
+
+### D-8 Naming rules centralized in `refs.rs`
+
+The identifier grammar `[A-Za-z_][A-Za-z0-9_]*` (node/output/param/secret/pipeline-name) and the env-safety predicates (secret ∉ {IN, OUT}, no `OCTO_` prefix, param/secret overlap) live in one module so the later runner injects env using the same helpers validate checked — one place where the frozen node runtime contract and the schema meet.
+
+### D-9 Nix integration for new dependencies
+
+Add deps → update `Cargo.lock` → set crane `cargoHash` in `flake.nix` (first build with `lib.fakeHash`, take the real hash from the mismatch) → `nix flake check`. New files get `git add -N` immediately (Nix only sees tracked paths). `flake.lock` unchanged.
+
+## Risks / Trade-offs
+
+- **serde_norway update cadence is slow** → pinned by `Cargo.lock`; parse/format concerns are confined to phase 1, so the yaml-rust2 escape hatch is a localized swap.
+- **Error quality depends on a hand-written union deserializer** (the fiddly part) → the union has exactly two shapes; its unit tests enumerate all rejection inputs (sequence, number, map-without-from, unknown map key).
+- **Depth-1-only glob ignores `*.yml`** → matches the spec and keeps the empty-project error teachful ("pipeline files are `*.yaml` at the project root"); supporting `.yml` later is additive.
+- **Folder existence as the only node check** makes `validate` green for a folder with no runnable entrypoint → accepted: entrypoint semantics belong to the executor's change (spec: existence only).
+- **Two-phase parsing means YAML structure errors mask domain errors in the same file** → standard trade-off; within one file this is unavoidable and the message stream stays complete across files.
+
+## Migration Plan
+
+Purely additive — one subcommand, new modules, two dependencies. Rollback = revert the commit; nothing persists.
+
+## Open Questions
+
+- Exact error rendering punctuation and whether each violation carries a stable rule id (`E-deps-key` style) for tests to match — settle during implementation; tests can match on rule names either way.
+- Whether `octo validate` grows a `--format json` later — no v1 consumer; revisit with explore mode.
