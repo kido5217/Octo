@@ -2,7 +2,7 @@
 
 > Project idea, decision log, and open-question map. Status: **idea stage** — architecture
 > settled enough to keep sharpening; nothing built yet.
-> Last updated: 2026-12-13.
+> Last updated: 2026-12-14.
 
 ## The idea in one line
 
@@ -135,10 +135,10 @@ No `deps:` field, ever. The `in:`/`out:` wiring *is* the graph.
 
 ### Data layer
 
-- v1 format: **blob only** — opaque bytes + content hash + optional `media_type` hint. The
-  engine never parses blob contents. The format system is pluggable by design; the
-  partitioned "array" output (keyed parts and/or splittable row chunks) is the deferred
-  centerpiece.
+- v1 format: **blob only** — opaque bytes + content hash; media-type hints belong to the
+  future format system, not the v1 blob (D27). The engine never parses blob contents.
+  The format system is pluggable by design; the partitioned "array" output (keyed
+  parts and/or splittable row chunks) is the deferred centerpiece.
 - Artifact versions are immutable, keyed by run + node + output, stored
   content-addressed under `.octo/`. Storage backend (local dir → S3-class) deferred.
 - Cross-pipeline coupling in v1: arrival triggers + explicit "latest published version"
@@ -211,7 +211,7 @@ contract will likely co-evolve.
 | **Run** | One immutable execution of a pipeline under a specific set of params. |
 | **Attempt** | One try of a single node within a run; the unit that succeeds or fails and owns logs. |
 | **Artifact version** | The immutable, content-addressed result produced by a successful attempt for one declared output. |
-| **Blob** | The v1 artifact format: opaque bytes identified by content hash, with an optional media-type hint. |
+| **Blob** | The v1 artifact format: opaque bytes identified by content hash; no media-type hint in v1 (D27). |
 | **Trigger** | A reason a run starts: manual command, schedule tick, or an artifact publication. |
 | **Secret** | A named credential the engine injects into a node without ever persisting its value. |
 | **Param** | A named value supplied at run time, visible to every node. |
@@ -244,10 +244,11 @@ contract will likely co-evolve.
 | D20 | No scheduler daemon in v1: external cron + publish-time propagation | Daemon graduates together with the web server |
 | D21 | `retry` reuses successful nodes within a run; cross-run memoization deferred | Useful retry without building a cache subsystem |
 | D22 | Five CLI commands; no scaffolder | `validate` errors carry the learning; scaffold is dead weight for one user |
-| D23 | Parallel execution of independent nodes (cap = cores, configurable); immutable run record incl. code+submodule snapshot; blob = bytes + hash + `media_type` | The minimum consistent with D12/D15 |
+| D23 | Parallel execution of independent nodes (cap = cores, configurable); immutable run record incl. code+submodule snapshot; blob = bytes + hash (media typing deferred — see D27) | The minimum consistent with D12/D15 |
 | D24 | No cross-pipeline DAG edges; arrival trigger + latest-version input only | Cross-pipeline edges drag run-lifecycle questions into every validation; trigger+latest answers them cheaply |
 | D25 | `retry` writes a successor run record reusing the original's artifact versions; the original is never modified | Pinned at review gate: makes D21's reuse concrete while preserving run immutability (D23) |
 | D26 | Cross-pipeline `from:` inputs resolve once at run start to the latest published version (never-published fails the run at start); `validate` also detects cross-pipeline publish-trigger cycles | Pinned at review gate: makes D24 executable; consistent with principle 1's cycle rule |
+| D27 | Blob = bytes + content hash only; `media_type` and any declarative output attribute defer to the pluggable format system (amends D23) | v1 has no declaration site — scalar `out:` entries can't carry attributes and the engine never parses contents; the only planned consumers (explore mode, the array contract) are where media typing gets designed properly |
 
 ## Not yet specified (fog — in scope, deliberately unsharpened)
 
