@@ -27,7 +27,16 @@
           toolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
           craneLib = (inputs.crane.mkLib pkgs).overrideToolchain (_: toolchain);
           octo = craneLib.buildPackage {
-            src = craneLib.cleanCargoSource ./.;
+            src = pkgs.lib.cleanSourceWith {
+              src = pkgs.lib.cleanSource ./.;
+              # crane's filterCargoSources (what cleanCargoSource applies) keeps
+              # every directory but only .rs/.toml/.lock files — the integration
+              # tests additionally need tests/** (fixture *.yaml; CI caught the
+              # fixtures missing from the build sandbox).
+              filter = path: type:
+                builtins.match ".*/tests/.*" path != null
+                || craneLib.filterCargoSources path type;
+            };
             strictDeps = true;
             doCheck = true;
           };
