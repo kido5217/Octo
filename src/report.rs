@@ -70,6 +70,9 @@ fn default_hint(rule: &str) -> Option<&'static str> {
             "check the shape: mappings are `{...}`, lists are `[...]`, names are plain strings"
         }
         "yaml-syntax" => "the file is not valid YAML — check indentation and quoting",
+        "multi-document" => {
+            "one pipeline per file — an Octo pipeline file holds exactly one YAML document"
+        }
         "duplicate-key" => "each key may appear once",
         "unreadable" => "fix the file or its permissions",
         "params-shape" => "params are a sequence of bare names: `params: [month]`",
@@ -201,6 +204,45 @@ mod tests {
             );
         assert!(rendered.contains("a.yaml [wiring-cycle] cycle here\n    in node `a`\n"));
         assert!(rendered.contains("hint: inputs must form a DAG"));
+    }
+
+    #[test]
+    fn every_tabulated_rule_renders_its_hint() {
+        // The hint table and the rules the code emits must not drift apart.
+        for rule in [
+            "unknown-field",
+            "missing-field",
+            "invalid-type",
+            "yaml-syntax",
+            "multi-document",
+            "duplicate-key",
+            "unreadable",
+            "params-shape",
+            "out-entry-shape",
+            "publish-shape",
+            "retry-shape",
+            "input-entry-shape",
+            "trigger-entry-shape",
+            "empty-nodes",
+            "identifier-grammar",
+            "unresolved-input",
+            "reference-shape",
+            "edge-name-collision",
+            "wiring-cycle",
+            "duplicate-node-name",
+            "missing-node-folder",
+            "duplicate-secret",
+            "reserved-secret",
+            "duplicate-param",
+            "param-secret-overlap",
+        ] {
+            assert!(default_hint(rule).is_some(), "rule `{rule}` lost its hint");
+        }
+        assert!(default_hint("no-such-rule").is_none());
+        assert!(
+            render(&[Violation::new("a.yaml", "multi-document", "one per file")])
+                .contains("exactly one YAML document")
+        );
     }
 
     #[test]

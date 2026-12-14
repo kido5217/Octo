@@ -56,16 +56,20 @@ fn violation_from_error(file: &str, err: &serde_norway::Error) -> Violation {
 }
 
 /// Pull the `[@rule]` tag out of the message; without one, classify serde's
-/// standard phrasings. The path prefix serde_norway prepends (`` in `nodes` ``)
+/// standard phrasings. The path prefix serde_norway prepends (`nodes[0]: `)
 /// is kept in the message — it *is* the key-path the spec asks for.
 ///
 /// A tag only counts at message start or right after serde's path prefix
-/// (which ends `": "`); file content quoted inside serde's own text (e.g.
-/// `invalid type: string "[@evil] x"`) must not be able to hijack the rule id.
+/// (which ends `": "`). File content is quoted by serde in backticks
+/// (field names) or double quotes (values), and a path prefix contains
+/// neither — so a crafted key like ``a: [@evil] b`` cannot forge a rule id.
 fn extract_rule(body: String) -> (String, String) {
     if let Some(start) = body.find("[@")
         && let Some(rel) = body[start..].find("] ")
-        && (start == 0 || (body[..start].ends_with(": ") && !body[..start].contains('"')))
+        && (start == 0
+            || (body[..start].ends_with(": ")
+                && !body[..start].contains('`')
+                && !body[..start].contains('"')))
     {
         let rule = body[start + 2..start + rel].to_owned();
         let mut message = String::new();
@@ -87,6 +91,9 @@ fn extract_rule(body: String) -> (String, String) {
         // structs, "duplicate entry with key …" in content maps. The YAML
         // itself is valid — this must not read as a syntax error.
         "duplicate-key"
+    } else if body.contains("more than one document") {
+        // Valid YAML, wrong file shape: one pipeline per file.
+        "multi-document"
     } else {
         "yaml-syntax"
     };
@@ -382,6 +389,17 @@ impl<'de> Deserialize<'de> for Retry {
                     match key.as_str() {
                         "count" if count.is_none() => count = Some(value),
                         "backoff" if backoff.is_none() => backoff = Some(value),
+                        // A repeat of a real key must say "given twice",
+                        // never call a present key a non-key.
+                        "count" | "backoff" => {
+                            return reject(
+                                "duplicate-key",
+                                format!(
+                                    "`{key}` is given twice — `retry:` takes `count` and \
+                                     `backoff` each exactly once",
+                                ),
+                            );
+                        }
                         other => {
                             return reject(
                                 "retry-shape",
@@ -437,6 +455,13 @@ impl<'de> Deserialize<'de> for Trigger {
                     match key.as_str() {
                         "publish" if publish.is_none() => {
                             publish = Some(map.next_value::<PublishList>()?.0);
+                        }
+                        "publish" => {
+                            return reject(
+                                "duplicate-key",
+                                "`publish:` is given twice — merge the entries into one \
+                                 `publish:` list",
+                            );
                         }
                         "cron" => {
                             return reject(
@@ -906,6 +931,70 @@ nodes:
             "\"[@evil] key\": 1\nnodes:\n  - name: a\n",
             "unknown-field",
             &["[@evil] key"],
+        );
+    }
+
+    #[test]
+    fn nested_key_with_fake_tag_cannot_forge_the_rule() {
+        // Round-2 probe: a node-level key containing ": [@evil] " landed
+        // inside serde's backtick-quoted field name; the prefix guard must
+        // reject tags behind any quote character and keep the real key.
+        let violation = assert_rejects(
+            "nodes:\n  - name: a\n    \"a: [@evil] b\": x\n",
+            "unknown-field",
+            &["a: [@evil] b"],
+        );
+        assert!(
+            violation.message.contains("`a: [@evil] b`"),
+            "the message must name the offending key intact: {}",
+            violation.message
+        );
+        // A bracket pair that is not even a tag must not forge an empty rule.
+        assert_rejects(
+            "nodes:\n  - name: a\n    \"x: [@] y\": 1\n",
+            "unknown-field",
+            &["x: [@] y"],
+        );
+    }
+
+    // -- duplicate keys inside the hand-written maps teach "given twice" ------
+
+    #[test]
+    fn duplicate_retry_key_says_given_twice_not_not_a_key() {
+        let violation = assert_rejects(
+            "nodes:\n  - name: a\n    retry: {count: 1, count: 2}\n",
+            "duplicate-key",
+            &["count", "twice"],
+        );
+        assert!(
+            !violation.message.contains("is not a `retry` key"),
+            "a present key must not be called a non-key: {}",
+            violation.message
+        );
+    }
+
+    #[test]
+    fn duplicate_publish_teaches_merging_into_one_list() {
+        assert_rejects(
+            "trigger:\n  publish: [q/a.b]\n  publish: [r/c.d]\nnodes:\n  - name: a\n",
+            "duplicate-key",
+            &["publish", "twice", "merge"],
+        );
+    }
+
+    // -- multi-document: valid YAML, wrong file shape -------------------------
+
+    #[test]
+    fn multi_document_is_its_own_rule_not_a_syntax_claim() {
+        let violation = assert_rejects(
+            "nodes:\n  - name: a\n---\nnodes:\n  - name: b\n",
+            "multi-document",
+            &["more than one document"],
+        );
+        assert!(
+            !violation.message.contains("not valid YAML"),
+            "valid YAML must not get the syntax hint: {}",
+            violation.message
         );
     }
 

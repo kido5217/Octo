@@ -32,9 +32,10 @@
 ## 5. Fixture suite and integration gate
 
 - [x] 5.1 Checked in `tests/fixtures/openstack_usage/` — IDEA.md's canonical example pipeline byte-faithfully (`params: [month]`, the `retry`, `secrets: [OS_TOKEN]`, the cross-pipeline `as:` rename; node folders `vms`, `ports`, `billing`), plus the `inventory` pipeline reusing shared node folders per D19, with tracked `.gitkeep` placeholders — and made the integration tests copy it, so every integration path runs the checkout's bytes. Per-violation-scenario fixtures live in unit tests (each spec scenario is asserted at the layer that rejects it, per the phase-1/phase-2 layering reviewers upheld in PR #9), not as one directory per violation
-- [x] 5.2 Repo gate in the dev shell, as `ci` runs it: `nix flake check` ✓; `nix build` + oracle `octo 0.1.0` ✓; `cargo fmt --check` ✓; `cargo clippy --all-targets -- -D warnings` ✓; `cargo test` 75/75 ✓. Beyond CI: `./result/bin/octo validate` against a fixture copy outside the tree exits 0 clean ✓; version oracle passes with clap wired ✓
+- [x] 5.2 Repo gate in the dev shell, as `ci` runs it: `nix flake check` ✓; `nix build` + oracle `octo 0.1.0` ✓; `cargo fmt --check` ✓; `cargo clippy --all-targets -- -D warnings` ✓; `cargo test` 90/90 ✓ (80 unit + 10 integration, measured at the final tree). Beyond CI: `./result/bin/octo validate` against a fixture copy outside the tree exits 0 clean ✓; version oracle passes with clap wired ✓
 
 ## Workflow follow-up
 
 - PR against `main`, wait for green `ci`, adversarial review gate over the exact final tree, squash-merge, delete branch (per AGENTS.md workflow).
+- **Squash-merge message:** tell the flake story as c73c8ac records it (the source handed to crane keeps `tests/**`); do NOT repeat f9c237f's message claim of "dropping cargoHash from flake.nix" — flake.nix never contained a `cargoHash` in any commit.
 - Archive the change after review requirements are satisfied; sync its deltas into `openspec/specs/` (`pipeline-contract`, `project-validation` become main specs at archive).

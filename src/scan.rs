@@ -134,8 +134,24 @@ fn discover(root: &Path, violations: &mut Vec<Violation>) -> Vec<(String, PathBu
         if !name.ends_with(".yaml") || name == ".yaml" {
             continue;
         }
-        if entry.path().is_file() {
-            found.push((name, entry.path()));
+        let path = entry.path();
+        // A broken symlink (or any entry whose metadata cannot be read) is
+        // named, not dropped — silence would hide a pipeline that never
+        // loads. A directory named `*.yaml` stays a non-pipeline.
+        match std::fs::metadata(&path) {
+            Ok(metadata) if metadata.is_file() => found.push((name, path)),
+            Ok(_) => {}
+            Err(e) => violations.push(
+                Violation::new(
+                    &name,
+                    "unreadable",
+                    format!(
+                        "cannot read `{name}`: {e} — a pipeline entry must be a readable \
+                         regular file (this looks like a broken symlink)",
+                    ),
+                )
+                .hint("validate reads the project root's `*.yaml` files; fix the file or its permissions"),
+            ),
         }
     }
     found.sort_by(|a, b| a.0.cmp(&b.0));
@@ -163,6 +179,29 @@ mod tests {
             .collect();
         assert_eq!(names, ["alpha.yaml", "zeta.yaml"]);
         assert_eq!(scan.pipelines[0].pipeline_name, "alpha");
+    }
+
+    #[test]
+    fn dangling_symlink_named_yaml_is_reported_not_dropped() {
+        let scratch = Scratch::new("scan-dangling");
+        std::os::unix::fs::symlink(
+            scratch.path().join("nowhere.yaml"),
+            scratch.path().join("ghost.yaml"),
+        )
+        .expect("create dangling symlink");
+        scratch.write("real.yaml", "nodes:\n  - name: a\n");
+        std::fs::create_dir(scratch.path().join("ghost2.yaml")).expect("dir named .yaml");
+        let scan = crate::scan::scan(scratch.path());
+        let rules: Vec<&str> = scan.violations.iter().map(|v| v.rule.as_str()).collect();
+        assert_eq!(rules, ["unreadable"], "{:?}", scan.violations);
+        assert_eq!(scan.violations[0].file, "ghost.yaml");
+        assert!(
+            scan.violations[0].message.contains("symlink"),
+            "must say what it looks like: {}",
+            scan.violations[0].message
+        );
+        // The real pipeline still loads; the directory named *.yaml stays skipped.
+        assert_eq!(scan.pipelines.len(), 1);
     }
 
     #[test]
