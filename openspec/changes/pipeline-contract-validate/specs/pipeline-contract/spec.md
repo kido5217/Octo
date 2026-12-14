@@ -27,7 +27,7 @@ A pipeline file is a YAML mapping whose only top-level keys are `params`, `trigg
 - THEN validation rejects it, stating that output entries are plain names in v1
 
 ### Requirement: Field presence and retry shape
-The top-level `nodes` key SHALL be present and list at least one node, and every node SHALL declare a `name`; `params` and `trigger` at top level and `in`, `out`, `retry`, `secrets`, `runtime` at node level SHALL be optional. A `retry` value SHALL be a mapping whose keys are exactly `count` and `backoff`; v1 checks this shape and never interprets the values.
+The top-level `nodes` key SHALL be present and non-empty, and every node SHALL declare a `name`; all other keys (`params`, `trigger`, and node-level `in`/`out`/`retry`/`secrets`/`runtime`) SHALL be optional. When present, `retry` SHALL be a mapping whose keys are exactly `count` and `backoff`, both required; v1 checks this shape and never interprets values.
 
 #### Scenario: Minimal node accepted
 - WHEN a node declares only `name`
@@ -40,6 +40,18 @@ The top-level `nodes` key SHALL be present and list at least one node, and every
 #### Scenario: Empty pipeline rejected
 - WHEN a pipeline file's `nodes` list is empty
 - THEN validation reports that a pipeline must declare at least one node
+
+#### Scenario: Params as mapping rejected
+- WHEN `params` is written as a mapping (e.g. `month: {default: 2026-11}`)
+- THEN validation rejects it, stating that params are a sequence of bare names with no types or defaults
+
+#### Scenario: Trigger without publish accepted
+- WHEN a pipeline declares `trigger: {}`
+- THEN it validates as a pipeline that publishes no triggers
+
+#### Scenario: Partial retry rejected
+- WHEN a node declares `retry: {count: 3}` with no `backoff`
+- THEN validation rejects it, stating that `retry` takes both `count` and `backoff` or is omitted
 
 #### Scenario: Retry with unknown key rejected
 - WHEN a node declares `retry: {times: 2}`

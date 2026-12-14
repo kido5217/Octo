@@ -27,6 +27,9 @@ Checked against crates.io on 2026-12-14: `serde_yaml` 0.9.34+deprecated is offic
 | `serde_norway` 0.9.42 | drop-in fork of the serde_yaml API; errors carry a `Location` (line/column) | **chosen**: standard serde derive ergonomics, `deny_unknown_fields` works, error locations feed the teaching format; modest update cadence — acceptable for a frozen-format parser, pinned by `Cargo.lock` |
 | `serde_yml` 0.0.13 | carries the `deprecated` keyword on crates.io despite a 2026-05 release; 0.0.x API surface | deprecated and churn risk on every bump; non-standard extensions; rejected |
 | `yaml-rust2` 0.13.2 | newest release (2026-11), fully YAML 1.2; README declares "basic maintenance", features routed to its successor `saphyr` | parser-level API; we'd hand-roll the serde layer serde_norway already gives; kept as the escape hatch — closest swap for a frozen format |
+| `yaml_serde` 0.10.7 | YAML Organization's official serde_yaml fork (`yaml/yaml-serde`), created 2026-01, releases through 2026-08 | the live org-blessed successor, but its 0.10.x line is young and moving; for a format we intend to freeze, serde_norway's settled 0.9 API + `Cargo.lock` pin wins — revisit if serde_norway ever goes security-stale |
+
+(`oneyaml` is the non-fork path in the same space — a fresh implementation with configurable schema versions; heavier than this need.)
 
 serde_norway inherits the serde_yaml codebase's scalar resolution — close to the YAML 1.2 Core schema (`yes`/`no`/`on`/`off` stay strings), verified 2026-12-14 against the oneyaml migration guide's differential tests run against serde_yaml_ng 0.10.0. That keeps the identifier grammar honest: no identifier is silently typed out of its string form by 1.1 boolean rules.
 
@@ -60,7 +63,7 @@ Node name → `project_root/<name>/` directory (D4). "Names unique per project" 
 
 ### D-7 Cycle detection is per-pipeline DFS
 
-Producer→consumer edges from wiring; DFS reporting the node path of the first cycle per component. Cross-pipeline publish-trigger cycles need the project graph — deliberately not built here (change 2 owns it); the only cross-structure rule this change enforces is self-trigger rejection, which needs nothing beyond the file's own name.
+Producer→consumer edges from wiring; DFS reporting the node path of the first cycle per component. Cross-pipeline publish-trigger cycles need the project graph — deliberately not built here (the change that builds the project graph owns it); the only cross-structure rule this change enforces is self-trigger rejection, which needs nothing beyond the file's own name.
 
 ### D-8 Naming rules centralized in `refs.rs`
 
