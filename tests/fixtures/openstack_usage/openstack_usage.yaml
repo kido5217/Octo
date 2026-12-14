@@ -1,0 +1,27 @@
+trigger:
+  publish:
+    - inventory/ports.port_list
+
+params:
+  - month
+
+nodes:
+  - name: fetch_credential
+    secrets: [OS_PASSWORD]
+    out: [cred]
+
+  - name: fetch_network_usage
+    runtime: docker
+    in:
+      - fetch_credential.cred
+      - from: inventory/ports.port_list
+        as: legacy_port_list
+    out: [raw]
+
+  - name: report
+    in:
+      - fetch_network_usage.raw
+      - fetch_credential.cred
+      - from: inventory/ports.port_list
+        as: port_list
+    out: [usage_report]
