@@ -80,11 +80,15 @@ Node names within one pipeline file SHALL be pairwise distinct. Node names are u
 - THEN both accept it as the same project node
 
 ### Requirement: In-pipeline input resolution
-The scalar form `node.output` and an unqualified mapping `from: node.output` SHALL resolve to an output declared by a node of the same pipeline; a reference matching none is a validation error. A mapping `from:` naming a pipeline SHALL be fully qualified as `pipeline/node.output`, and naming the pipeline's own file is rejected teaching the unqualified form. Cross-pipeline references are checked for syntax only in this release; their target's existence is a later change's rule.
+The scalar form `node.output` and an unqualified mapping `from: node.output` SHALL resolve to an output declared by a node of the same pipeline; a reference matching none is a validation error. A scalar containing `/` is rejected teaching the mapping form. A mapping `from:` naming a pipeline SHALL be fully qualified as `pipeline/node.output`, and naming the pipeline's own file is rejected. Cross-pipeline references are checked for syntax only.
 
 #### Scenario: Dangling in-pipeline reference rejected
 - WHEN node `ports` declares input `vms.vm_list` but node `vms` declares no `vm_list` output
 - THEN validation reports the unresolved reference, naming the consumer and the missing producer output
+
+#### Scenario: Cross-pipeline scalar rejected
+- WHEN an `in:` entry is the bare scalar `inventory/fips.fip_list`
+- THEN validation rejects it, stating that cross-pipeline inputs use the mapping form with `from:`
 
 #### Scenario: In-pipeline mapping rename accepted
 - GIVEN `as:` renames any input, in- or cross-pipeline (IDEA.md node contract)
@@ -103,7 +107,7 @@ The scalar form `node.output` and an unqualified mapping `from: node.output` SHA
 Each input has an `edge_name` — the referenced output's name, replaced by `as:` when present — which is the filename the node sees under `$IN`. An `as:` value SHALL itself match the identifier grammar. The edge names of one node's inputs SHALL be pairwise distinct; two inputs resolving to the same edge name are a validation error.
 
 #### Scenario: Implicit collision rejected
-- WHEN node `billing` takes inputs `ports.port_list` and `inventory/ports.port_list` without renaming
+- WHEN node `billing` takes inputs `ports.port_list` and `from: inventory/ports.port_list` without renaming
 - THEN validation rejects the node for two inputs resolving to edge name `port_list`
 
 #### Scenario: Rename resolves the collision

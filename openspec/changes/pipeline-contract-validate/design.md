@@ -7,7 +7,7 @@
 ## Goals / Non-Goals
 
 **Goals:**
-- A contract model in code that changes 2+ (runner, triggers, retry) import rather than re-derive.
+- A contract model in code that later changes (the runner, triggers, and retry changes) import rather than re-derive.
 - Teaching-first validation (D22): every rejection names file, location, rule, and the shape of a correct declaration.
 - Deterministic, complete reports: one run surfaces all violations.
 
@@ -39,7 +39,7 @@ serde_norway inherits the serde_yaml codebase's scalar resolution — close to t
 
 ### D-3 Two-phase validation: strict typed parse → domain checks
 
-Phase 1 (per file): YAML text → typed `PipelineFile` via serde with `deny_unknown_fields` at every level; `in:` entries are the one hand-written `Deserialize` because they are scalar-or-mapping (`ports.port_list` | `from:`/`as:`). An `#[serde(untagged)]` enum was rejected for that union: its failure message is the contentless "data did not match any variant" (serde-rs/serde#2157, still-open #3083) — exactly the anti-teaching a manual impl replaces with "expected a node.output string or a mapping with from/as".
+Phase 1 (per file): YAML text → typed `PipelineFile` via serde with `deny_unknown_fields` at every level; `in:` entries are the one hand-written `Deserialize` because they are scalar-or-mapping (scalar = unqualified `node.output` only, a `/` in a scalar is rejected teaching the mapping form; mapping = `from:`/`as:`). An `#[serde(untagged)]` enum was rejected for that union: its failure message is the contentless "data did not match any variant" (serde-rs/serde#2157, still-open #3083) — exactly the anti-teaching a manual impl replaces with "expected a node.output string or a mapping with from/as".
 Phase 2 (typed model): reference resolution, edge-name uniqueness, cycle detection, folder existence, trigger rules, name-safety rules. Each check is a free function `&Project -> Vec<Violation>` — independently unit-testable.
 
 ### D-4 One error model, sorted and complete
