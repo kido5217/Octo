@@ -34,9 +34,18 @@ fn violation_from_error(file: &str, err: &serde_norway::Error) -> Violation {
     let loc = err.location();
     let mut body = err.to_string();
     if let Some(loc) = &loc {
-        // Display appends " at line L, column C"; the renderer prints location itself.
-        let suffix = format!(" at line {}, column {}", loc.line(), loc.column());
-        body = body.strip_suffix(&suffix).unwrap_or(&body).to_owned();
+        // Display appends the location ("at line L column C" — no comma in
+        // serde_norway; serde_yaml's comma variant is matched too); the
+        // renderer prints the location itself.
+        for suffix in [
+            format!(" at line {}, column {}", loc.line(), loc.column()),
+            format!(" at line {} column {}", loc.line(), loc.column()),
+        ] {
+            if let Some(stripped) = body.strip_suffix(suffix.as_str()) {
+                body = stripped.to_owned();
+                break;
+            }
+        }
     }
     let (rule, message) = extract_rule(body);
     let mut violation = Violation::new(file, &rule, message);
@@ -49,9 +58,14 @@ fn violation_from_error(file: &str, err: &serde_norway::Error) -> Violation {
 /// Pull the `[@rule]` tag out of the message; without one, classify serde's
 /// standard phrasings. The path prefix serde_norway prepends (`` in `nodes` ``)
 /// is kept in the message — it *is* the key-path the spec asks for.
+///
+/// A tag only counts at message start or right after serde's path prefix
+/// (which ends `": "`); file content quoted inside serde's own text (e.g.
+/// `invalid type: string "[@evil] x"`) must not be able to hijack the rule id.
 fn extract_rule(body: String) -> (String, String) {
     if let Some(start) = body.find("[@")
         && let Some(rel) = body[start..].find("] ")
+        && (start == 0 || (body[..start].ends_with(": ") && !body[..start].contains('"')))
     {
         let rule = body[start + 2..start + rel].to_owned();
         let mut message = String::new();
@@ -65,7 +79,13 @@ fn extract_rule(body: String) -> (String, String) {
         "missing-field"
     } else if body.contains("invalid type") || body.contains("invalid value") {
         "invalid-type"
-    } else if body.contains("duplicate key") {
+    } else if body.contains("duplicate key")
+        || body.contains("duplicate field")
+        || body.contains("duplicate entry")
+    {
+        // serde words duplicates by context: "duplicate field `name`" in
+        // structs, "duplicate entry with key …" in content maps. The YAML
+        // itself is valid — this must not read as a syntax error.
         "duplicate-key"
     } else {
         "yaml-syntax"
@@ -96,7 +116,7 @@ pub struct PipelineFile {
 #[serde(deny_unknown_fields)]
 pub struct Node {
     pub name: String,
-    #[serde(rename = "in", default)]
+    #[serde(rename = "in", default, deserialize_with = "null_to_empty")]
     pub inputs: Vec<InputEntry>,
     #[serde(default, deserialize_with = "deserialize_outputs")]
     pub out: Vec<String>,
@@ -104,11 +124,11 @@ pub struct Node {
     #[serde(default)]
     #[allow(dead_code)] // read by the runner, which arrives in a later change
     pub retry: Option<Retry>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_to_empty")]
     pub secrets: Vec<String>,
     #[serde(default)]
     #[allow(dead_code)]
-    // read by the executor's change; v1 accepts `process` + reserved `docker`
+    // read by the executor's change; v1 accepts only `process` (spec: process-only, others rejected)
     pub runtime: Option<Runtime>,
 }
 
@@ -144,15 +164,21 @@ pub enum InputEntry {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Runtime {
     Process,
-    /// Reserved (D9, schema spec "Accepts the reserved `runtime` value"):
-    /// accepted at parse so container-era files keep validating; the
-    /// executor's change is what acts on it.
-    Docker,
 }
 
 // ---------------------------------------------------------------------------
 // custom deserializers
 // ---------------------------------------------------------------------------
+
+/// `in:` and `secrets:` accept YAML null as empty, matching `out:`, `params:`,
+/// `retry:`, and `runtime:` (an omitted list and an empty one mean the same).
+fn null_to_empty<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    Vec<T>: Deserialize<'de>,
+{
+    Ok(Option::<Vec<T>>::deserialize(deserializer)?.unwrap_or_default())
+}
 
 fn deserialize_params<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
 where
@@ -610,19 +636,19 @@ impl<'de> Deserialize<'de> for Runtime {
             type Value = Runtime;
 
             fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-                f.write_str("a runtime name (`process`, or the reserved `docker`)")
+                f.write_str("the runtime name `process`")
             }
 
             fn visit_str<E: de::Error>(self, v: &str) -> Result<Self::Value, E> {
                 match v {
                     "process" => Ok(Runtime::Process),
-                    "docker" => Ok(Runtime::Docker),
                     other => reject(
-                        "runtime-unknown",
+                        "runtime-unsupported",
                         format!(
-                            "runtime `{other}` is not a known runtime — `runtime:` accepts \
-                             `process` (the only executor in v1) or the reserved `docker`; \
-                             omit the key to mean `process`"
+                            "runtime `{other}` is not implemented in v1 — `runtime:` accepts \
+                             only `process` (omitting it means the same); the key is reserved \
+                             so a future container executor arrives without a schema change \
+                             (D18)",
                         ),
                     ),
                 }
@@ -781,18 +807,8 @@ nodes:
         );
     }
 
-    /// Schema spec "Accepts the reserved `runtime` value": `docker` must
-    /// parse clean — rejecting it would break the forward-compatibility D9
-    /// reserved the key for. Caught by the IDEA-example integration fixture.
-    #[test]
-    fn reserved_docker_runtime_is_accepted() {
-        let model = parse("nodes:\n  - name: a\n    runtime: docker\n");
-        assert!(matches!(
-            model.nodes[0].runtime,
-            Some(crate::model::Runtime::Docker)
-        ));
-    }
-
+    /// Spec "Runtime key reserved with process-only value": omission means
+    /// process, any other value is rejected as reserved-but-unimplemented.
     #[test]
     fn process_runtime_is_accepted() {
         let model = parse("nodes:\n  - name: a\n    runtime: process\n");
@@ -803,11 +819,93 @@ nodes:
     }
 
     #[test]
-    fn an_unknown_runtime_is_rejected_naming_the_choices() {
+    fn container_runtime_is_rejected_honestly() {
         assert_rejects(
             "nodes:\n  - name: a\n    runtime: container\n",
-            "runtime-unknown",
-            &["container", "process", "docker"],
+            "runtime-unsupported",
+            &["container", "process", "schema change"],
+        );
+    }
+
+    #[test]
+    fn docker_runtime_is_rejected_too() {
+        // Regression: an interim implementation accepted `docker` as a
+        // "reserved value"; the spec (process-only, others rejected) and
+        // IDEA.md (reserved KEY, future value `container`) both reject it.
+        assert_rejects(
+            "nodes:\n  - name: a\n    runtime: docker\n",
+            "runtime-unsupported",
+            &["docker", "process"],
+        );
+    }
+
+    // -- duplicate keys classify as duplicate-key, never as syntax ----------
+
+    #[test]
+    fn duplicate_field_in_a_node_is_duplicate_key_not_syntax() {
+        let violation = assert_rejects(
+            "nodes:\n  - name: a\n    name: b\n",
+            "duplicate-key",
+            &["duplicate field", "name"],
+        );
+        assert!(
+            !violation.message.contains("not valid YAML"),
+            "valid YAML must not get the syntax hint: {}",
+            violation.message
+        );
+    }
+
+    #[test]
+    fn duplicate_key_at_the_root_is_duplicate_key() {
+        assert_rejects(
+            "params: [p]\nparams: [q]\nnodes:\n  - name: a\n",
+            "duplicate-key",
+            &["duplicate field", "params"],
+        );
+    }
+
+    // -- null means empty on every optional list -----------------------------
+
+    #[test]
+    fn null_in_and_secrets_mean_empty_like_their_siblings() {
+        let model = parse("nodes:\n  - name: a\n    in: ~\n    secrets: ~\n    out: ~\n");
+        assert!(model.nodes[0].inputs.is_empty());
+        assert!(model.nodes[0].secrets.is_empty());
+        assert!(model.nodes[0].out.is_empty());
+    }
+
+    // -- untested visitor arms: null and bool entries ------------------------
+
+    #[test]
+    fn null_and_bool_input_entries_are_rejected_teaching_the_shapes() {
+        // One file per case: phase 1 reports the first error per file.
+        for text in [
+            "nodes:\n  - name: a\n    in: [null]\n",
+            "nodes:\n  - name: a\n    in: [true]\n",
+        ] {
+            let violations =
+                parse_pipeline("p.yaml", text).expect_err("null and bool entries are not inputs");
+            assert_eq!(violations.len(), 1, "{violations:?}");
+            let violation = &violations[0];
+            assert_eq!(violation.rule, "input-entry-shape", "{violation:?}");
+            assert!(
+                violation.message.contains("node.output") || violation.message.contains("from:"),
+                "must teach the two shapes: {}",
+                violation.message
+            );
+        }
+    }
+
+    // -- rule tags cannot be hijacked from file content -----------------------
+
+    #[test]
+    fn content_cannot_hijack_the_rule_id() {
+        // Without the boundary rule in extract_rule, the "[@evil]" quoted
+        // inside serde's own message would become the rule id.
+        assert_rejects(
+            "\"[@evil] key\": 1\nnodes:\n  - name: a\n",
+            "unknown-field",
+            &["[@evil] key"],
         );
     }
 

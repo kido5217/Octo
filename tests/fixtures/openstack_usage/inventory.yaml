@@ -1,13 +1,8 @@
-trigger:
-  publish:
-    - metrics/usage.usage_report
-
 nodes:
+  - name: vms
+    out: [vm_list]
   - name: ports
+    in: [vms.vm_list]
     out: [port_list]
   - name: fips
     out: [fip_list]
-  - name: secgroups
-    out: [sg_list]
-  - name: vms
-    out: [vm_list]

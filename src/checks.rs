@@ -646,8 +646,9 @@ pub fn check_triggers(pipeline: &ParsedPipeline) -> Vec<Violation> {
 pub fn check_node_folders(scan: &Scan) -> Vec<Violation> {
     let mut violations = Vec::new();
     for pipeline in &scan.pipelines {
+        let mut reported = HashSet::new();
         for node in &pipeline.model.nodes {
-            if !scan.node_folder(&node.name).is_dir() {
+            if !scan.node_folder(&node.name).is_dir() && reported.insert(node.name.clone()) {
                 violations.push(
                     Violation::new(
                         &pipeline.file_name,
@@ -893,6 +894,19 @@ mod tests {
         assert_violations(
             &check_duplicate_nodes(&p),
             &[("duplicate-node-name", &["vms", "file"])],
+        );
+    }
+
+    #[test]
+    fn duplicate_declaration_reports_missing_folder_once() {
+        let scratch = Scratch::new("check-folder-dedupe");
+        scratch.write("p.yaml", "nodes:\n  - name: ghost\n  - name: ghost\n");
+        let scan = crate::scan::scan(scratch.path());
+        let folders = check_node_folders(&scan);
+        assert_eq!(
+            folders.len(),
+            1,
+            "one folder violation per name per file: {folders:?}"
         );
     }
 

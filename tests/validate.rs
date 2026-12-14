@@ -55,12 +55,12 @@ impl Drop for Project {
     }
 }
 
-/// IDEA.md's pipeline, corrected per D18 (mapping input + `as:`), D20
-/// (unqualified same-file inputs), D23 (plain-name outputs), plus the
-/// `inventory` pipeline it subscribes to. Checked into
-/// `tests/fixtures/openstack_usage/` (task 5.1) so CI checkouts see the
-/// same bytes; node folders carry `.gitkeep` placeholders because git
-/// cannot store empty directories.
+/// IDEA.md's canonical example pipeline, byte-faithful (nodes `vms`,
+/// `ports`, `billing`, its `retry`, its `secrets`, its cross-pipeline `as:`
+/// rename), plus the `inventory` pipeline that reuses the shared node
+/// folders (D19). Checked into `tests/fixtures/openstack_usage/` (task 5.1)
+/// so CI checkouts validate the same bytes; node folders carry `.gitkeep`
+/// placeholders because git cannot store empty directories.
 fn fixture_source() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/openstack_usage")
 }
@@ -85,7 +85,7 @@ fn idea_example(project: &Project) {
         .filter_map(|e| e.ok())
         .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
         .count();
-    assert_eq!(folders, 7, "fixture must ship its seven node folders");
+    assert_eq!(folders, 4, "fixture must ship its four node folders");
 }
 
 /// The checked-in fixture validates clean straight from a fresh copy outside
@@ -107,7 +107,7 @@ fn idea_example_pipeline_validates_clean() {
     assert_eq!(code, 0, "stdout: {stdout}\nstderr: {stderr}");
     assert!(stdout.contains("no violations"), "stdout: {stdout}");
     assert!(stdout.contains("2 pipeline file(s)"), "stdout: {stdout}");
-    assert!(stdout.contains("7 node declaration(s)"), "stdout: {stdout}");
+    assert!(stdout.contains("6 node declaration(s)"), "stdout: {stdout}");
     assert!(stderr.is_empty(), "stderr: {stderr}");
 }
 
@@ -215,6 +215,26 @@ fn bare_octo_prints_version_and_exits_zero() {
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("octo"), "stdout: {stdout}");
     assert!(stdout.contains(env!("CARGO_PKG_VERSION")));
+}
+
+#[test]
+fn validate_rejects_positional_arguments_with_usage_error() {
+    let project = Project::new("args");
+    let out = project.run(&["validate", "extra.yaml"]);
+    assert_eq!(out.status.code(), Some(2), "clap usage error exit code");
+}
+
+#[test]
+fn duplicate_key_is_reported_as_duplicate_key_not_syntax() {
+    let project = Project::new("dupkey");
+    project.write("a.yaml", "nodes:\n  - name: a\n    name: b\n");
+    let (code, stdout, _) = project.validate();
+    assert_eq!(code, 1);
+    assert!(stdout.contains("duplicate-key"), "rule must fire: {stdout}");
+    assert!(
+        !stdout.contains("not valid YAML"),
+        "valid YAML must not get the syntax hint: {stdout}"
+    );
 }
 
 #[test]

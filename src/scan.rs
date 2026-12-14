@@ -39,8 +39,8 @@ impl Scan {
 /// is itself a teachful violation, not an error from the filesystem.
 pub fn scan(root: &Path) -> Scan {
     let mut violations = Vec::new();
-    let entries = discover(root);
-    if entries.is_empty() {
+    let entries = discover(root, &mut violations);
+    if entries.is_empty() && violations.is_empty() {
         violations.push(Violation::new(
             ".",
             "empty-project",
@@ -110,18 +110,32 @@ pub fn scan(root: &Path) -> Scan {
 /// Depth-1 `*.yaml` files, sorted by file name. `.yml` is deliberately not a
 /// pipeline extension in v1 (design risk note — keeps the empty-project
 /// message teachful); directories and `.yaml`-named files without a stem are
-/// not pipelines.
-fn discover(root: &Path) -> Vec<(String, PathBuf)> {
+/// not pipelines. A directory that cannot be read is reported (`unreadable`),
+/// never silently reshaped into the empty-project message.
+fn discover(root: &Path, violations: &mut Vec<Violation>) -> Vec<(String, PathBuf)> {
     let mut found = Vec::new();
-    if let Ok(entries) = std::fs::read_dir(root) {
-        for entry in entries.flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if !name.ends_with(".yaml") || name == ".yaml" {
-                continue;
-            }
-            if entry.path().is_file() {
-                found.push((name, entry.path()));
-            }
+    let entries = match std::fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(e) => {
+            violations.push(Violation::new(
+                ".",
+                "unreadable",
+                format!(
+                    "cannot read the project root `{}`: {e} — check the directory exists and \
+                     is readable",
+                    root.display()
+                ),
+            ));
+            return found;
+        }
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.ends_with(".yaml") || name == ".yaml" {
+            continue;
+        }
+        if entry.path().is_file() {
+            found.push((name, entry.path()));
         }
     }
     found.sort_by(|a, b| a.0.cmp(&b.0));
@@ -149,6 +163,24 @@ mod tests {
             .collect();
         assert_eq!(names, ["alpha.yaml", "zeta.yaml"]);
         assert_eq!(scan.pipelines[0].pipeline_name, "alpha");
+    }
+
+    #[test]
+    fn unreadable_root_is_unreadable_never_empty() {
+        use std::os::unix::fs::PermissionsExt;
+        let scratch = Scratch::new("scan-unreadable");
+        std::fs::set_permissions(scratch.path(), std::fs::Permissions::from_mode(0o000))
+            .expect("drop read permission");
+        let scan = crate::scan::scan(scratch.path());
+        std::fs::set_permissions(scratch.path(), std::fs::Permissions::from_mode(0o755))
+            .expect("restore permission");
+        let rules: Vec<&str> = scan.violations.iter().map(|v| v.rule.as_str()).collect();
+        assert_eq!(
+            rules,
+            ["unreadable"],
+            "must not claim an empty project: {:?}",
+            scan.violations
+        );
     }
 
     #[test]
