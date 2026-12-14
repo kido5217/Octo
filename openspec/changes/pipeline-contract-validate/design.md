@@ -31,7 +31,7 @@ Checked against crates.io on 2026-12-14: `serde_yaml` 0.9.34+deprecated is offic
 
 (`oneyaml` is the non-fork path in the same space — a fresh implementation with configurable schema versions; heavier than this need.)
 
-serde_norway inherits the serde_yaml codebase's scalar resolution — close to the YAML 1.2 Core schema (`yes`/`no`/`on`/`off` stay strings), verified 2026-12-14 against the oneyaml migration guide's differential tests run against serde_yaml_ng 0.10.0. That keeps the identifier grammar honest: no identifier is silently typed out of its string form by 1.1 boolean rules.
+serde_norway inherits the serde_yaml codebase's scalar resolution — close to the YAML 1.2 Core schema (`yes`/`no`/`on`/`off` stay strings), verified 2026-12-14 against the oneyaml article "The YAML Norway problem" (recursiveai.org, 2026-10-26), whose differential harness runs `serde_norway 0.9.42` beside `serde_yaml_ng 0.10.0` and shows `country="no"` as a string. That keeps the identifier grammar honest: no identifier is silently typed out of its string form by 1.1 boolean rules.
 
 ### D-2 CLI: `clap` 4.6.x with derive
 
@@ -39,7 +39,7 @@ serde_norway inherits the serde_yaml codebase's scalar resolution — close to t
 
 ### D-3 Two-phase validation: strict typed parse → domain checks
 
-Phase 1 (per file): YAML text → typed `PipelineFile` via serde with `deny_unknown_fields` at every level; `in:` entries are the one hand-written `Deserialize` because they are scalar-or-mapping (scalar = unqualified `node.output` only, a `/` in a scalar is rejected teaching the mapping form; mapping = `from:`/`as:`). An `#[serde(untagged)]` enum was rejected for that union: its failure message is the contentless "data did not match any variant" (serde-rs/serde#2157, still-open #3083) — exactly the anti-teaching a manual impl replaces with "expected a node.output string or a mapping with from/as".
+Phase 1 (per file): YAML text → typed `PipelineFile` via serde with `deny_unknown_fields` at every level; `in:` entries are the one hand-written `Deserialize` because they are scalar-or-mapping (scalar = unqualified `node.output` only, a `/` in a scalar is rejected teaching the mapping form; mapping = `from:`/`as:`). An `#[serde(untagged)]` enum was rejected for that union: its failure message is the contentless "data did not match any variant" (serde-rs/serde#2157, closed 2023 with the message unchanged; tracking issue #3083 still open as of 2026-12-14) — exactly the anti-teaching a manual impl replaces with "expected a node.output string or a mapping with from/as".
 Phase 2 (typed model): reference resolution, edge-name uniqueness, cycle detection, folder existence, trigger rules, name-safety rules. Each check is a free function `&Project -> Vec<Violation>` — independently unit-testable.
 
 ### D-4 One error model, sorted and complete

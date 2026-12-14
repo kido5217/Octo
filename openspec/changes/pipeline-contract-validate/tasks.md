@@ -21,6 +21,7 @@
 - [ ] 3.4 Implement node-folder existence, cross-pipeline name sharing, and within-pipeline duplicate-name rejection in `checks.rs`; verify unit tests: declared `billing` without `billing/` rejected with the expected path, same node name declared in two pipelines accepted with the folder present, duplicate `vms` within one file rejected naming file and node
 - [ ] 3.5 Implement trigger-entry checks in `checks.rs`: qualified `pipeline/node.output` required, unqualified entry rejected teaching the form, self-trigger (own pipeline name) rejected, other-pipeline entry passes on syntax; verify unit tests cover all four cases
 - [ ] 3.6 Implement secret/param env-name safety in `checks.rs` (param uniqueness per pipeline, param∩secret overlap, secret uniqueness per node, secret ∉ {IN, OUT}, no `OCTO_` prefix) using `refs.rs` predicates; verify unit tests cover each rule from the spec's scenarios
+- [ ] 3.7 Apply the `refs.rs` identifier grammar to typed-model names in `checks.rs` — node, output, param, and secret names, and `as:` values; verify unit tests: a file declaring node `fetch-vms` is rejected naming the identifier and the required grammar, and an invalid output/param/secret/`as:` name each produces its own violation
 
 ## 4. Report and CLI
 
@@ -31,7 +32,7 @@
 ## 5. Fixture suite and integration gate
 
 - [ ] 5.1 Build the fixture tree under `tests/fixtures/` — a valid two-pipeline project (anchor-workload shape from IDEA.md with node folders: pipeline files `openstack_usage.yaml` and `inventory.yaml`, both grammar-valid stems) and one fixture per violation scenario in both spec deltas — and confirm every fixture is referenced by at least one test; give every node folder a tracked placeholder file (git cannot store empty directories, and the folder-existence check must pass on a fresh CI checkout); verify `cargo test` is green and `git add -N` covered all fixture files (nix sees them)
-- [ ] 5.2 Run the repo gate in the Nix dev shell exactly as `ci` does: `nix flake check`; `nix build` with the oracle plus `./result/bin/octo validate` behavior against a fixture copied outside the tree; `nix develop -c cargo fmt --check` (the CI fmt step — bare `just fmt` rewrites in place and cannot fail); `nix develop -c just clippy`; `nix develop -c just test`; verify all pass
+- [ ] 5.2 Run the repo gate in the Nix dev shell as `ci` does (`nix flake check`; `nix build` + oracle; `nix develop -c cargo fmt --check` — the CI fmt step, since bare `just fmt` rewrites in place and cannot fail; `nix develop -c just clippy`; `nix develop -c just test`), plus two checks beyond CI: `./result/bin/octo validate` behavior against a fixture copied outside the tree, and the version oracle still passing with clap wired (task 1.3); verify all pass
 
 ## Workflow follow-up
 
