@@ -12,7 +12,7 @@
 - Deterministic, complete reports: one run surfaces all violations.
 
 **Non-Goals:**
-- No execution, no `.octo/`, no SQLite, no archive writes (D-A applies to runs, not here; `octo validate` is pure-read).
+- No execution, no SQLite, no `.octo/` writes (run-state and archive writes belong to runs, which arrive with a later change).
 - No cross-pipeline resolution or cross-pipeline publish-trigger cycle detection (D26's project-graph half is the next change; this change ships only the single-file shares: entry syntax and self-trigger rejection).
 - No `run.sh` presence/executability checks, no `retry` value semantics beyond schema shape, no `backoff` parsing.
 
@@ -26,7 +26,9 @@ Checked against crates.io on 2026-12-14: `serde_yaml` 0.9.34+deprecated is offic
 |---|---|---|
 | `serde_norway` 0.9.42 | drop-in fork of the serde_yaml API; errors carry a `Location` (line/column) | **chosen**: standard serde derive ergonomics, `deny_unknown_fields` works, error locations feed the teaching format; modest update cadence — acceptable for a frozen-format parser, pinned by `Cargo.lock` |
 | `serde_yml` 0.0.13 | active-ish (2026-05) but 0.0.x API surface | churn risk on every bump; non-standard extensions; rejected |
-| `yaml-rust2` 0.13.2 | most actively maintained (2026-11), fully YAML 1.2 | parser-level API; we'd hand-roll the serde layer serde_norway already gives; kept as the escape hatch if serde_norway stalls (it shares the same maintainer family) |
+| `yaml-rust2` 0.13.2 | newest release (2026-11), fully YAML 1.2; README declares "basic maintenance", features routed to its successor `saphyr` | parser-level API; we'd hand-roll the serde layer serde_norway already gives; kept as the escape hatch — closest swap for a frozen format |
+
+serde_norway inherits the serde_yaml codebase's scalar resolution — close to the YAML 1.2 Core schema (`yes`/`no`/`on`/`off` stay strings), verified 2026-12-14 against the oneyaml migration guide's differential tests run against serde_yaml_ng 0.10.0. That keeps the identifier grammar honest: no identifier is silently typed out of its string form by 1.1 boolean rules.
 
 ### D-2 CLI: `clap` 4.6.x with derive
 

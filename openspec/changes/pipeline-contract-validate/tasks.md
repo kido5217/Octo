@@ -2,21 +2,21 @@
 
 ## 1. Scaffolding and dependencies
 
-- [ ] 1.1 Inside `nix develop`, add `serde_norway = "0.9.42"` and `clap = { version = "4.6", features = ["derive"] }` to `Cargo.toml`; verify `cargo build` compiles and `Cargo.lock` records both crates
+- [ ] 1.1 Inside `nix develop`, add `serde = { version = "1", features = ["derive"] }`, `serde_norway = "0.9.42"`, and `clap = { version = "4.6", features = ["derive"] }` to `Cargo.toml`; verify `cargo build` compiles and `Cargo.lock` records all three crates
 - [ ] 1.2 Set crane's `cargoHash` in `flake.nix` (build once with `lib.fakeHash`, take the real hash from the mismatch); verify `nix flake check` passes and `nix build && ./result/bin/octo` still prints `octo 0.1.0`
 - [ ] 1.3 Create the module skeleton (`model.rs`, `refs.rs`, `scan.rs`, `checks.rs`, `report.rs`) with clap in `main.rs`: version print with no args, `validate` subcommand stub; verify `cargo run` prints the version, `cargo run -- validate` exits 0, and every new file is `git add -N`-tracked
 
 ## 2. Contract model — strict parsing (phase 1)
 
-- [ ] 2.1 Define serde types in `model.rs` (`PipelineFile`, `Node`, `Retry`, `Trigger`) with `deny_unknown_fields` at every level, `params` as a list, `trigger` with only a `publish` key, `runtime` accepting `process` or omission; verify unit tests accept the IDEA.md anchor-workload file shape and reject `deps:`, a misspelled `retre:`, a `cron:` trigger key, and `runtime: container` — each asserting the offending key is named
+- [ ] 2.1 Define serde types in `model.rs` (`PipelineFile`, `Node`, `Retry`, `Trigger`) with `deny_unknown_fields` at every level, `params` as a list, `trigger` with only a `publish` key, `out:` entries as bare names, `runtime` accepting `process` or omission; verify unit tests accept the IDEA.md anchor-workload file shape and reject `deps:`, a misspelled `retre:`, a `cron:` trigger key, an `out:` entry written as a mapping, and `runtime: container` — each asserting the offending key is named
 - [ ] 2.2 Hand-write `Deserialize` for `in:` entries (scalar `node.output` string or `from:`/`as:` mapping) in `model.rs`; verify unit tests accept both forms and reject sequence values, scalars with `as:`, mappings lacking `from:`, and unknown mapping keys — each message naming what was expected; verify a rejection carries the file line/column from serde_norway's `Location`
-- [ ] 2.3 Implement `refs.rs`: identifier grammar `[A-Za-z_][A-Za-z0-9_]*`, `node.output` and `pipeline/node.output` reference parsing, edge-name derivation (referenced output name, `as:` override); verify unit tests cover the accept/reject table — `fetch-vms` rejected, `openstack.usage` stem rejected, dotted reference split correctly, `OCTO_`-prefixed name flagged, `IN`/`OUT` flagged
+- [ ] 2.3 Implement `refs.rs`: identifier grammar `[A-Za-z_][A-Za-z0-9_]*`, `node.output` and `pipeline/node.output` reference parsing, edge-name derivation (referenced output name, `as:` override — an `as:` value must itself match the identifier grammar); verify unit tests cover the accept/reject table — `fetch-vms` rejected, `openstack.usage` stem rejected, dotted reference split correctly, `as: fetch-me` rejected, `OCTO_`-prefixed name flagged, `IN`/`OUT` flagged
 - [ ] 2.4 Parse errors from phase 1 are collected into the `Violation` stream (`report.rs`) with file, line/column, rule, and hint, keeping all files' errors (no first-fail abort); verify a unit test parses one valid and one invalid file and receives the invalid file's violations with location intact
 
 ## 3. Domain checks (phase 2)
 
 - [ ] 3.1 Implement `scan.rs`: sorted depth-1 `*.yaml` discovery in the project root, pipeline name from file stem (grammar-checked), node-directory presence lookup; verify unit tests: root `.yaml` files found, nested `config.yaml` ignored, an empty directory yields the single teachful empty-project violation
-- [ ] 3.2 Implement in-pipeline reference resolution and per-node `edge_name` uniqueness in `checks.rs`; verify unit tests: dangling `vms.vm_list` rejected naming consumer node and missing output, cross-pipeline `from:` entry passes, implicit `port_list` collision rejected, `as:` rename of the collision passes
+- [ ] 3.2 Implement in-pipeline reference resolution and per-node `edge_name` uniqueness in `checks.rs`; verify unit tests: dangling `vms.vm_list` rejected naming consumer node and missing output, unqualified `from:` rejected teaching the qualified form, cross-pipeline `from:` entry passes, implicit `port_list` collision rejected, `as:` rename of the collision passes
 - [ ] 3.3 Implement within-pipeline cycle detection (DFS, cycle reported with node path) in `checks.rs`; verify unit tests: two-node cycle rejected naming both nodes, diamond accepted
 - [ ] 3.4 Implement node-folder existence and cross-pipeline name sharing; verify unit tests: declared `billing` without `billing/` rejected with the expected path, same node name declared in two pipelines accepted with the folder present
 - [ ] 3.5 Implement trigger-entry checks in `checks.rs`: qualified `pipeline/node.output` required, unqualified entry rejected teaching the form, self-trigger (own pipeline name) rejected, other-pipeline entry passes on syntax; verify unit tests cover all four cases
@@ -31,7 +31,7 @@
 ## 5. Fixture suite and integration gate
 
 - [ ] 5.1 Build the fixture tree under `tests/fixtures/` — a valid two-pipeline project (anchor-workload shape from IDEA.md with node folders) and one fixture per violation scenario in both spec deltas — and confirm every fixture is referenced by at least one test; verify `cargo test` is green and `git add -N` covered all fixture files (nix sees them)
-- [ ] 5.2 Run the repo gate in the Nix dev shell: `just fmt`, `just clippy`, `just test`, `nix flake check`, `nix build` with the oracle plus `./result/bin/octo validate` behavior against a fixture copied outside the tree; verify all pass (this mirrors the `ci` workflow)
+- [ ] 5.2 Run the repo gate in the Nix dev shell exactly as `ci` does: `nix flake check`; `nix build` with the oracle plus `./result/bin/octo validate` behavior against a fixture copied outside the tree; `nix develop -c cargo fmt --check` (the CI fmt step — bare `just fmt` rewrites in place and cannot fail); `nix develop -c just clippy`; `nix develop -c just test`; verify all pass
 
 ## Workflow follow-up
 
