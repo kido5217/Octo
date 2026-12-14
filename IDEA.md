@@ -1,7 +1,7 @@
 # Octo — IDEA
 
-> Project idea, decision log, and open-question map. Status: **idea stage** — architecture
-> settled enough to keep sharpening; nothing built yet.
+> Project idea, decision log, and open-question map. Status: **building** — the v1 contract
+> is specified and mechanically enforced; the runner is the next slice.
 > Last updated: 2026-12-14.
 
 ## The idea in one line
@@ -11,6 +11,29 @@ from data wiring** between nodes; each node runs arbitrary code in an isolated p
 (containers: an opt-in executor later); all data between nodes flows through an
 engine-managed, content-addressed contract — deterministic at artifact-identity level,
 not output level. Engine first; web interface (explore mode) optional and later.
+
+## Current state
+
+As of 2026-12-14, after the third archived OpenSpec change.
+
+- **Built:** `octo validate` — two-phase contract checking (strict typed parse, then domain
+  checks): schema strictness (unknown fields rejected at every level), identifier grammar,
+  in-pipeline wiring and cycles, edge-name uniqueness, trigger syntax and self-trigger
+  rejection, secret/param env-name safety, node-folder existence, project-wide node-name
+  uniqueness (D19). Read-only, one sorted teaching report, exit 0/1. 90 tests.
+- **The binding contract** lives in `openspec/specs/pipeline-contract/` and
+  `openspec/specs/project-validation/`; infra capabilities (`continuous-integration`,
+  `dev-environment`) are specified alongside them. `octo validate` failing is the contract's
+  mechanical verdict.
+- **Not yet built:** `octo run` / `runs` / `logs` / `retry`, the blob store, SQLite state,
+  `$IN`/`$OUT` execution, and the cross-pipeline checks D26 names (`from:` existence,
+  publish-trigger cycles, latest-version resolution) — change 2 adds those checks, then the
+  runner slice builds the execution loop.
+- **Toolchain:** all Nix — pinned flake + `rust-toolchain.toml`, `just` recipes; the `ci`
+  workflow (`flake check → build+oracle → fmt → clippy → test`) gates every PR and every
+  push to `main`.
+- **Process:** everything lands as an OpenSpec change → topic branch → PR → adversarial
+  review gate → squash-merge. Archived: `nix-dev-env`, `github-ci`, `pipeline-contract-validate`.
 
 ## Why this exists (differentiation)
 
@@ -44,7 +67,8 @@ The 2025 ecosystem validated the execution model but left the data model weak:
 
 **Sequencing stance:** engine first — but the *data contract* is engine work, not UI work:
 explore mode is only possible because outputs declare shape. First engine slice:
-contract spec → single-binary runner → (blob) execution → triggers.
+contract spec → single-binary runner → (blob) execution → triggers. (Contract spec: landed
+2026-12-14 as the `pipeline-contract` / `project-validation` specs, enforced by `octo validate`.)
 
 ## Anchor workload
 
@@ -89,7 +113,7 @@ project/
 Inside a pipeline YAML a node is addressed `node.output`; from outside the pipeline,
 `pipeline/node.output`. A pipeline is named by its file.
 
-### Pipeline file (illustrative v1 shape)
+### Pipeline file (v1 shape — enforced by `octo validate`)
 
 ```yaml
 # openstack_usage.yaml
@@ -183,12 +207,15 @@ anywhere" and to the CLI-first grain).
 ### CLI — full v1 surface
 
 ```
-octo validate                  # schema + wiring + trigger-cycle checks; errors teach the format
+octo validate                  # ✓ built — schema + wiring + uniqueness checks; errors teach the format
 octo run <pipeline> [--param k=v ...]   # one run of one pipeline; also the crontab entrypoint
 octo runs                      # history + status
 octo logs <run> [node] [--attempt n]
 octo retry <run>
 ```
+
+`validate` carries the single-pipeline and project-wide checks; the cross-pipeline parts of
+its comment (trigger-cycle detection, `from:` existence — D26) arrive with change 2.
 
 No scaffolder (`octo new`): hand-writing one YAML + folders is the whole onboarding.
 
